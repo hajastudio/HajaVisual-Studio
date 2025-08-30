@@ -219,6 +219,23 @@ class SceneGenerationResponse(SQLModel):
     timestamp: datetime = Field(description="When the scene was generated")
 
 
+# Carousel generation models
+class CarouselSlide(SQLModel):
+    title: str = Field(description="Title of the carousel slide")
+    content: str = Field(description="Content text for the carousel slide")
+
+
+class CarouselGenerationRequest(SQLModel):
+    idea: str = Field(description="User's idea for the carousel content")
+    agent_id: int = Field(description="ID of the AI agent to use for generation")
+
+
+class CarouselGenerationResponse(SQLModel):
+    slides: List[CarouselSlide] = Field(description="Array of carousel slides")
+    agent_name: str = Field(description="Name of the agent used for generation")
+    timestamp: datetime = Field(description="When the carousel was generated")
+
+
 # Project Pydantic models
 class ProjectCreate(SQLModel):
     name: str

@@ -13,6 +13,7 @@ from .models import (
     ProjectCreate, ProjectRead,
     ScriptGenerationRequest, ScriptGenerationResponse,
     SceneGenerationRequest, SceneGenerationResponse,
+    CarouselGenerationRequest, CarouselGenerationResponse, CarouselSlide,
     EntityType, AssetType
 )
 from .gemini_service import gemini_service
@@ -600,4 +601,72 @@ async def generate_scene(
         raise HTTPException(
             status_code=500, 
             detail=f"Failed to generate scene: {str(e)}"
+        )
+
+
+# ===============================
+# CAROUSEL GENERATION ENDPOINT
+# ===============================
+
+@app.post("/api/generate/carousel", response_model=CarouselGenerationResponse, tags=["generation"])
+async def generate_carousel(
+    request: CarouselGenerationRequest,
+    session: Session = Depends(get_session)
+):
+    """Generate a social media carousel using an AI agent and user's idea"""
+    
+    # Fetch the agent from database
+    agent = session.get(Agent, request.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    
+    if not agent.is_active:
+        raise HTTPException(status_code=400, detail="Agent is not active")
+    
+    try:
+        # Generate carousel using Gemini service
+        carousel_json = gemini_service.generate_carousel_sync(
+            user_idea=request.idea,
+            system_prompt=agent.system_prompt,
+            model_name=agent.model_name,
+            temperature=agent.temperature,
+            max_tokens=agent.max_tokens
+        )
+        
+        import json
+        from datetime import datetime
+        
+        # Parse the JSON response from the AI
+        try:
+            carousel_data = json.loads(carousel_json)
+            slides = carousel_data.get("slides", [])
+        except json.JSONDecodeError:
+            # If JSON parsing fails, try to extract content between braces
+            import re
+            json_match = re.search(r'\{.*\}', carousel_json, re.DOTALL)
+            if json_match:
+                carousel_data = json.loads(json_match.group())
+                slides = carousel_data.get("slides", [])
+            else:
+                raise HTTPException(status_code=500, detail="Failed to parse AI response as JSON")
+        
+        # Create CarouselSlide objects
+        carousel_slides = [
+            CarouselSlide(title=slide.get("title", ""), content=slide.get("content", ""))
+            for slide in slides
+        ]
+        
+        # Create response
+        response = CarouselGenerationResponse(
+            slides=carousel_slides,
+            agent_name=agent.name,
+            timestamp=datetime.utcnow()
+        )
+        
+        return response
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to generate carousel: {str(e)}"
         )
