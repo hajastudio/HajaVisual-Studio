@@ -27,5 +27,6 @@ task = "shell.exec"
 args = "python start.py"
 
 [deployment]
-run = ["sh", "-c", "bash -c printf \"%s\\n\\n%s\" \"$0\" \"$1\" Please use the \u001B[1;93mConfiguration\u001B[0m pane to configure your run command. For more info, see: https://docs.replit.com/replit-workspace/configuring-repl#run"]
+run = ["sh", "-c", "uvicorn app.api:app --host 0.0.0.0 --port 8000"]
 deploymentTarget = "cloudrun"
+build = ["sh", "-c", "pip install -r backend/requirements.txt"]
