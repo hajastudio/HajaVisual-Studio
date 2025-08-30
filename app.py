@@ -1,20 +1,34 @@
-#!/usr/bin/env python3
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 
-import sys
-import os
-from pathlib import Path
+app = FastAPI()
 
-# Add backend directory to Python path
-backend_dir = Path(__file__).parent / "backend"
-sys.path.insert(0, str(backend_dir))
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
 
-# Change to backend directory for imports to work
-os.chdir(backend_dir)
+# API endpoints first
+@app.get("/api/health")
+def health():
+    return {"status": "healthy"}
 
-# Import the FastAPI app
-from app.api import app
+# Mount static assets directory - CRITICAL for deployment
+app.mount("/assets", StaticFiles(directory="dist/assets"), name="assets")
 
-# This is the app that uvicorn will serve
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+# Serve React app
+@app.get("/")
+def root():
+    return FileResponse("dist/index.html")
+
+@app.get("/{path:path}")
+def spa(path: str):
+    if path.startswith("api"):
+        return {"error": "Not found"}
+    return FileResponse("dist/index.html")
