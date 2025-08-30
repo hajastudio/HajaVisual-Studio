@@ -53,6 +53,11 @@ const VideoEditorWorkspace = () => {
     keyframes: []
   })
 
+  // Keyframe editor state
+  const [currentPlayheadTime, setCurrentPlayheadTime] = useState(0)
+  const [selectedKeyframeProperty, setSelectedKeyframeProperty] = useState('scale')
+  const [showAddKeyframe, setShowAddKeyframe] = useState(false)
+
   // Retouch mode state
   const [retouchMode, setRetouchMode] = useState(false)
   const [isDrawing, setIsDrawing] = useState(false)
@@ -376,6 +381,9 @@ const VideoEditorWorkspace = () => {
     } else if (property.startsWith('filters.')) {
       const filterName = property.split('.')[1]
       updatedProperties.filters[filterName] = value
+    } else if (property === 'keyframes') {
+      // For keyframes, the value is already a JSON string
+      updatedProperties.keyframes = typeof value === 'string' ? JSON.parse(value) : value
     }
     
     setClipProperties(updatedProperties)
@@ -387,6 +395,8 @@ const VideoEditorWorkspace = () => {
         updateData.speed = value
       } else if (property.startsWith('filters.')) {
         updateData.filters = JSON.stringify(updatedProperties.filters)
+      } else if (property === 'keyframes') {
+        updateData.keyframes = value
       }
       
       await fetch(`http://localhost:8000/api/video-clips/${selectedTimelineClip.id}`, {
@@ -412,6 +422,95 @@ const VideoEditorWorkspace = () => {
       console.error('Failed to update clip property:', error)
     }
   }
+
+  // Keyframe management functions
+  const addKeyframe = (property, timestamp, value) => {
+    const newKeyframe = {
+      id: Date.now(),
+      timestamp: parseFloat(timestamp),
+      property,
+      value
+    }
+    
+    setClipProperties(prev => ({
+      ...prev,
+      keyframes: [...prev.keyframes, newKeyframe].sort((a, b) => a.timestamp - b.timestamp)
+    }))
+    
+    // Save to backend
+    handleClipPropertyChange('keyframes', JSON.stringify([...clipProperties.keyframes, newKeyframe]))
+    setShowAddKeyframe(false)
+  }
+
+  const removeKeyframe = (keyframeId) => {
+    const updatedKeyframes = clipProperties.keyframes.filter(kf => kf.id !== keyframeId)
+    setClipProperties(prev => ({ ...prev, keyframes: updatedKeyframes }))
+    handleClipPropertyChange('keyframes', JSON.stringify(updatedKeyframes))
+  }
+
+  const updateKeyframe = (keyframeId, updates) => {
+    const updatedKeyframes = clipProperties.keyframes.map(kf => 
+      kf.id === keyframeId ? { ...kf, ...updates } : kf
+    )
+    setClipProperties(prev => ({ ...prev, keyframes: updatedKeyframes }))
+    handleClipPropertyChange('keyframes', JSON.stringify(updatedKeyframes))
+  }
+
+  const getCurrentKeyframeValue = (property) => {
+    // Get the current value for a property at the current playhead time
+    const relevantKeyframes = clipProperties.keyframes
+      .filter(kf => kf.property === property)
+      .sort((a, b) => a.timestamp - b.timestamp)
+    
+    if (relevantKeyframes.length === 0) {
+      // Return default values
+      switch (property) {
+        case 'scale': return 1.0
+        case 'opacity': return 1.0
+        case 'position': return { x: 0, y: 0 }
+        default: return 0
+      }
+    }
+    
+    // Find keyframes around current time
+    const beforeKeyframe = relevantKeyframes.filter(kf => kf.timestamp <= currentPlayheadTime).pop()
+    const afterKeyframe = relevantKeyframes.find(kf => kf.timestamp > currentPlayheadTime)
+    
+    if (!beforeKeyframe) return afterKeyframe.value
+    if (!afterKeyframe) return beforeKeyframe.value
+    
+    // Interpolate between keyframes
+    const progress = (currentPlayheadTime - beforeKeyframe.timestamp) / 
+                    (afterKeyframe.timestamp - beforeKeyframe.timestamp)
+    
+    if (property === 'position') {
+      return {
+        x: beforeKeyframe.value.x + (afterKeyframe.value.x - beforeKeyframe.value.x) * progress,
+        y: beforeKeyframe.value.y + (afterKeyframe.value.y - beforeKeyframe.value.y) * progress
+      }
+    } else {
+      return beforeKeyframe.value + (afterKeyframe.value - beforeKeyframe.value) * progress
+    }
+  }
+
+  // Load keyframes from selected clip
+  useEffect(() => {
+    if (selectedTimelineClip && selectedTimelineClip.keyframes) {
+      try {
+        const parsedKeyframes = typeof selectedTimelineClip.keyframes === 'string' 
+          ? JSON.parse(selectedTimelineClip.keyframes) 
+          : selectedTimelineClip.keyframes
+        
+        setClipProperties(prev => ({
+          ...prev,
+          keyframes: Array.isArray(parsedKeyframes) ? parsedKeyframes : []
+        }))
+      } catch (error) {
+        console.error('Failed to parse keyframes:', error)
+        setClipProperties(prev => ({ ...prev, keyframes: [] }))
+      }
+    }
+  }, [selectedTimelineClip])
 
   // Handle timeline playback controls
   const handlePlay = () => {
@@ -1439,27 +1538,110 @@ const VideoEditorWorkspace = () => {
               </div>
             </div>
 
-            {/* Keyframes */}
+            {/* Keyframes Editor */}
             <div className="mb-6">
-              <h4 className="text-sm font-semibold text-white mb-3">Keyframes</h4>
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-sm font-semibold text-white">Keyframes</h4>
+                <button
+                  onClick={() => setShowAddKeyframe(true)}
+                  className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs transition-colors"
+                  data-testid="add-keyframe-button"
+                >
+                  + Add
+                </button>
+              </div>
+              
+              {/* Keyframe Timeline */}
               <div className="bg-gray-700 rounded-lg p-3">
-                {clipProperties.keyframes && clipProperties.keyframes.length > 0 ? (
-                  <div className="space-y-2">
-                    {clipProperties.keyframes.map((keyframe, index) => (
-                      <div key={index} className="flex items-center justify-between text-sm text-gray-300 bg-gray-600 p-2 rounded">
-                        <span>Frame {keyframe.time || (index + 1)}</span>
-                        <span className="text-xs text-gray-400">{keyframe.property || 'Transform'}</span>
-                      </div>
-                    ))}
+                {/* Timeline Header */}
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs text-gray-300">Time:</label>
+                    <input
+                      type="range"
+                      min="0"
+                      max={selectedTimelineClip ? (selectedTimelineClip.duration || 5) : 5}
+                      step="0.1"
+                      value={currentPlayheadTime}
+                      onChange={(e) => setCurrentPlayheadTime(parseFloat(e.target.value))}
+                      className="w-20 h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer"
+                      data-testid="keyframe-timeline-slider"
+                    />
+                    <span className="text-xs text-gray-400 w-8">{currentPlayheadTime.toFixed(1)}s</span>
                   </div>
-                ) : (
-                  <div className="text-center py-4">
-                    <div className="text-gray-400 text-sm mb-2">No keyframes</div>
-                    <button className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs transition-colors">
-                      Add Keyframe
-                    </button>
+                  
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs text-gray-300">Property:</label>
+                    <select
+                      value={selectedKeyframeProperty}
+                      onChange={(e) => setSelectedKeyframeProperty(e.target.value)}
+                      className="px-2 py-1 bg-gray-600 border border-gray-500 rounded text-xs text-white"
+                      data-testid="keyframe-property-select"
+                    >
+                      <option value="scale">Scale</option>
+                      <option value="position">Position</option>
+                      <option value="opacity">Opacity</option>
+                    </select>
                   </div>
-                )}
+                </div>
+                
+                {/* Current Property Value Display */}
+                <div className="mb-4 p-2 bg-gray-600 rounded">
+                  <div className="text-xs text-gray-300 mb-1">Current Value at {currentPlayheadTime.toFixed(1)}s:</div>
+                  <div className="text-sm text-white">
+                    {selectedKeyframeProperty === 'position' ? (
+                      `X: ${getCurrentKeyframeValue('position').x}, Y: ${getCurrentKeyframeValue('position').y}`
+                    ) : (
+                      getCurrentKeyframeValue(selectedKeyframeProperty)
+                    )}
+                  </div>
+                </div>
+                
+                {/* Keyframes List */}
+                <div className="space-y-2 max-h-40 overflow-y-auto">
+                  {clipProperties.keyframes && clipProperties.keyframes.length > 0 ? (
+                    clipProperties.keyframes
+                      .sort((a, b) => a.timestamp - b.timestamp)
+                      .map((keyframe) => (
+                        <div key={keyframe.id} className="flex items-center justify-between text-sm text-gray-300 bg-gray-600 p-2 rounded">
+                          <div className="flex items-center gap-3">
+                            <span className="text-blue-400 font-mono text-xs">{keyframe.timestamp.toFixed(1)}s</span>
+                            <span className="text-xs text-yellow-400 uppercase">{keyframe.property}</span>
+                            <span className="text-xs text-gray-300">
+                              {keyframe.property === 'position' 
+                                ? `X:${keyframe.value.x}, Y:${keyframe.value.y}`
+                                : keyframe.value
+                              }
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              onClick={() => {
+                                setCurrentPlayheadTime(keyframe.timestamp)
+                                setSelectedKeyframeProperty(keyframe.property)
+                              }}
+                              className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs transition-colors"
+                              data-testid={`edit-keyframe-${keyframe.id}`}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => removeKeyframe(keyframe.id)}
+                              className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-xs transition-colors"
+                              data-testid={`remove-keyframe-${keyframe.id}`}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                  ) : (
+                    <div className="text-center py-4">
+                      <div className="text-gray-400 text-sm mb-2">No keyframes added</div>
+                      <div className="text-xs text-gray-500">Add keyframes to animate clip properties over time</div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1517,6 +1699,118 @@ const VideoEditorWorkspace = () => {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      {/* Add Keyframe Modal */}
+      {showAddKeyframe && (
+        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
+          <div className="bg-gray-800 p-6 rounded-lg border border-gray-600 max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold text-white mb-4">Add Keyframe</h3>
+            
+            <div className="space-y-4">
+              {/* Timestamp Input */}
+              <div>
+                <label className="block text-sm text-gray-300 mb-2">Timestamp (seconds)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max={selectedTimelineClip ? (selectedTimelineClip.duration || 5) : 5}
+                  step="0.1"
+                  value={currentPlayheadTime}
+                  onChange={(e) => setCurrentPlayheadTime(parseFloat(e.target.value))}
+                  className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white"
+                  data-testid="keyframe-timestamp-input"
+                />
+              </div>
+              
+              {/* Property Selection */}
+              <div>
+                <label className="block text-sm text-gray-300 mb-2">Property</label>
+                <select
+                  value={selectedKeyframeProperty}
+                  onChange={(e) => setSelectedKeyframeProperty(e.target.value)}
+                  className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white"
+                  data-testid="add-keyframe-property-select"
+                >
+                  <option value="scale">Scale</option>
+                  <option value="position">Position</option>
+                  <option value="opacity">Opacity</option>
+                </select>
+              </div>
+              
+              {/* Value Inputs */}
+              {selectedKeyframeProperty === 'position' ? (
+                <div>
+                  <label className="block text-sm text-gray-300 mb-2">Position</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <input
+                        type="number"
+                        placeholder="X"
+                        id="keyframe-x"
+                        className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white"
+                        data-testid="keyframe-position-x"
+                      />
+                    </div>
+                    <div>
+                      <input
+                        type="number"
+                        placeholder="Y"
+                        id="keyframe-y"
+                        className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white"
+                        data-testid="keyframe-position-y"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm text-gray-300 mb-2">
+                    {selectedKeyframeProperty === 'scale' ? 'Scale (1.0 = 100%)' : 'Opacity (0.0 - 1.0)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={selectedKeyframeProperty === 'opacity' ? '0' : '0.1'}
+                    max={selectedKeyframeProperty === 'opacity' ? '1' : '3'}
+                    step="0.1"
+                    defaultValue={selectedKeyframeProperty === 'opacity' ? '1.0' : '1.0'}
+                    id="keyframe-value"
+                    className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white"
+                    data-testid="keyframe-value-input"
+                  />
+                </div>
+              )}
+            </div>
+            
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={() => {
+                  let value
+                  if (selectedKeyframeProperty === 'position') {
+                    value = {
+                      x: parseFloat(document.getElementById('keyframe-x').value) || 0,
+                      y: parseFloat(document.getElementById('keyframe-y').value) || 0
+                    }
+                  } else {
+                    value = parseFloat(document.getElementById('keyframe-value').value) || 1.0
+                  }
+                  addKeyframe(selectedKeyframeProperty, currentPlayheadTime, value)
+                }}
+                className="flex-1 py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors font-medium"
+                data-testid="confirm-add-keyframe"
+              >
+                Add Keyframe
+              </button>
+              <button
+                onClick={() => setShowAddKeyframe(false)}
+                className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded transition-colors"
+                data-testid="cancel-add-keyframe"
+              >
+                Cancel
+              </button>
             </div>
           </div>
         </div>
