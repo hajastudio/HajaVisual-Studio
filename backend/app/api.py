@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, F
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
-from typing import List
+from typing import List, Optional
 import os
 import uuid
 import shutil
@@ -10,12 +10,15 @@ from pathlib import Path
 
 from .database import create_db_and_tables, get_session
 from .models import (
-    Entity, Phase, Asset, Agent, Project,
+    Entity, Phase, Asset, Agent, Project, Timeline, VideoClip,
     EntityCreate, EntityRead, EntityWithPhases, EntityWithAssets,
     PhaseCreate, PhaseRead, PhaseWithAssets,
     AssetCreate, AssetRead,
     AgentCreate, AgentRead,
     ProjectCreate, ProjectRead,
+    TimelineCreate, TimelineRead, TimelineUpdate, TimelineWithClips,
+    VideoClipCreate, VideoClipRead, VideoClipUpdate, VideoClipWithAsset,
+    VideoClipBatchUpdate, VideoClipBatchResponse,
     ScriptGenerationRequest, ScriptGenerationResponse,
     SceneGenerationRequest, SceneGenerationResponse,
     CarouselGenerationRequest, CarouselGenerationResponse, CarouselSlide,
@@ -925,3 +928,269 @@ async def generate_transition_scene(request: TransitionSceneGenerationRequest):
             status_code=500, 
             detail=f"Failed to generate transition scene: {str(e)}"
         )
+
+
+# ===============================
+# TIMELINE ENDPOINTS
+# ===============================
+
+@app.post("/api/timelines", response_model=TimelineRead, tags=["timelines"])
+async def create_timeline(timeline: TimelineCreate, session: Session = Depends(get_session)):
+    """Create a new timeline"""
+    db_timeline = Timeline.model_validate(timeline)
+    session.add(db_timeline)
+    session.commit()
+    session.refresh(db_timeline)
+    return db_timeline
+
+@app.get("/api/timelines", response_model=List[TimelineRead], tags=["timelines"])
+async def get_timelines(
+    project_id: Optional[int] = None,
+    active_only: bool = True,
+    session: Session = Depends(get_session)
+):
+    """Get all timelines, optionally filtered by project"""
+    query = select(Timeline)
+    
+    if active_only:
+        query = query.where(Timeline.is_active == True)
+    
+    if project_id:
+        query = query.where(Timeline.project_id == project_id)
+    
+    timelines = session.exec(query).all()
+    return timelines
+
+@app.get("/api/timelines/{timeline_id}", response_model=TimelineWithClips, tags=["timelines"])
+async def get_timeline(timeline_id: int, session: Session = Depends(get_session)):
+    """Get a specific timeline with its video clips"""
+    timeline = session.get(Timeline, timeline_id)
+    if not timeline:
+        raise HTTPException(status_code=404, detail="Timeline not found")
+    
+    # Fetch video clips for this timeline
+    clips_query = select(VideoClip).where(VideoClip.timeline_id == timeline_id, VideoClip.is_active == True)
+    clips = session.exec(clips_query).all()
+    
+    # Convert to response model
+    timeline_data = TimelineRead.model_validate(timeline)
+    clips_data = [VideoClipRead.model_validate(clip) for clip in clips]
+    
+    return TimelineWithClips(
+        **timeline_data.model_dump(),
+        video_clips=clips_data
+    )
+
+@app.put("/api/timelines/{timeline_id}", response_model=TimelineRead, tags=["timelines"])
+async def update_timeline(
+    timeline_id: int,
+    timeline_update: TimelineUpdate,
+    session: Session = Depends(get_session)
+):
+    """Update a timeline"""
+    timeline = session.get(Timeline, timeline_id)
+    if not timeline:
+        raise HTTPException(status_code=404, detail="Timeline not found")
+    
+    timeline_data = timeline_update.model_dump(exclude_unset=True)
+    for key, value in timeline_data.items():
+        setattr(timeline, key, value)
+    
+    from datetime import datetime
+    timeline.updated_at = datetime.utcnow()
+    
+    session.add(timeline)
+    session.commit()
+    session.refresh(timeline)
+    return timeline
+
+@app.delete("/api/timelines/{timeline_id}", tags=["timelines"])
+async def delete_timeline(timeline_id: int, session: Session = Depends(get_session)):
+    """Soft delete a timeline"""
+    timeline = session.get(Timeline, timeline_id)
+    if not timeline:
+        raise HTTPException(status_code=404, detail="Timeline not found")
+    
+    timeline.is_active = False
+    session.add(timeline)
+    session.commit()
+    return {"message": "Timeline deleted successfully"}
+
+
+# ===============================
+# VIDEO CLIP ENDPOINTS
+# ===============================
+
+@app.post("/api/video-clips", response_model=VideoClipRead, tags=["video-clips"])
+async def create_video_clip(clip: VideoClipCreate, session: Session = Depends(get_session)):
+    """Create a new video clip"""
+    # Verify timeline exists
+    timeline = session.get(Timeline, clip.timeline_id)
+    if not timeline:
+        raise HTTPException(status_code=404, detail="Timeline not found")
+    
+    # Verify asset exists if provided
+    if clip.asset_id:
+        asset = session.get(Asset, clip.asset_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Asset not found")
+    
+    db_clip = VideoClip.model_validate(clip)
+    session.add(db_clip)
+    session.commit()
+    session.refresh(db_clip)
+    return db_clip
+
+@app.get("/api/video-clips", response_model=List[VideoClipRead], tags=["video-clips"])
+async def get_video_clips(
+    timeline_id: Optional[int] = None,
+    track_number: Optional[int] = None,
+    active_only: bool = True,
+    session: Session = Depends(get_session)
+):
+    """Get video clips, optionally filtered by timeline or track"""
+    query = select(VideoClip)
+    
+    if active_only:
+        query = query.where(VideoClip.is_active == True)
+    
+    if timeline_id:
+        query = query.where(VideoClip.timeline_id == timeline_id)
+        
+    if track_number:
+        query = query.where(VideoClip.track_number == track_number)
+    
+    # Order by track number and start time
+    query = query.order_by(VideoClip.track_number, VideoClip.start_time)
+    
+    clips = session.exec(query).all()
+    return clips
+
+@app.get("/api/video-clips/{clip_id}", response_model=VideoClipWithAsset, tags=["video-clips"])
+async def get_video_clip(clip_id: int, session: Session = Depends(get_session)):
+    """Get a specific video clip with its asset"""
+    clip = session.get(VideoClip, clip_id)
+    if not clip:
+        raise HTTPException(status_code=404, detail="Video clip not found")
+    
+    # Fetch associated asset if it exists
+    asset = None
+    if clip.asset_id:
+        asset = session.get(Asset, clip.asset_id)
+    
+    clip_data = VideoClipRead.model_validate(clip)
+    asset_data = AssetRead.model_validate(asset) if asset else None
+    
+    return VideoClipWithAsset(
+        **clip_data.model_dump(),
+        asset=asset_data
+    )
+
+@app.put("/api/video-clips/{clip_id}", response_model=VideoClipRead, tags=["video-clips"])
+async def update_video_clip(
+    clip_id: int,
+    clip_update: VideoClipUpdate,
+    session: Session = Depends(get_session)
+):
+    """Update a video clip"""
+    clip = session.get(VideoClip, clip_id)
+    if not clip:
+        raise HTTPException(status_code=404, detail="Video clip not found")
+    
+    clip_data = clip_update.model_dump(exclude_unset=True)
+    for key, value in clip_data.items():
+        setattr(clip, key, value)
+    
+    from datetime import datetime
+    clip.updated_at = datetime.utcnow()
+    
+    session.add(clip)
+    session.commit()
+    session.refresh(clip)
+    return clip
+
+@app.delete("/api/video-clips/{clip_id}", tags=["video-clips"])
+async def delete_video_clip(clip_id: int, session: Session = Depends(get_session)):
+    """Soft delete a video clip"""
+    clip = session.get(VideoClip, clip_id)
+    if not clip:
+        raise HTTPException(status_code=404, detail="Video clip not found")
+    
+    clip.is_active = False
+    session.add(clip)
+    session.commit()
+    return {"message": "Video clip deleted successfully"}
+
+@app.put("/api/video-clips/batch", response_model=VideoClipBatchResponse, tags=["video-clips"])
+async def batch_update_video_clips(
+    batch_update: VideoClipBatchUpdate,
+    session: Session = Depends(get_session)
+):
+    """Batch update multiple video clips"""
+    updated_clips = []
+    failed_updates = []
+    
+    for clip_id in batch_update.clip_ids:
+        try:
+            clip = session.get(VideoClip, clip_id)
+            if not clip:
+                failed_updates.append({"clip_id": clip_id, "error": "Clip not found"})
+                continue
+            
+            clip_data = batch_update.updates.model_dump(exclude_unset=True)
+            for key, value in clip_data.items():
+                setattr(clip, key, value)
+            
+            from datetime import datetime
+            clip.updated_at = datetime.utcnow()
+            
+            session.add(clip)
+            session.flush()  # Flush to get the updated data without committing
+            updated_clips.append(VideoClipRead.model_validate(clip))
+            
+        except Exception as e:
+            failed_updates.append({"clip_id": clip_id, "error": str(e)})
+    
+    session.commit()
+    
+    return VideoClipBatchResponse(
+        updated_clips=updated_clips,
+        failed_updates=failed_updates
+    )
+
+# Advanced video clip operations
+@app.post("/api/video-clips/{clip_id}/duplicate", response_model=VideoClipRead, tags=["video-clips"])
+async def duplicate_video_clip(
+    clip_id: int,
+    track_number: Optional[int] = None,
+    start_time: Optional[float] = None,
+    session: Session = Depends(get_session)
+):
+    """Duplicate a video clip, optionally to a different track or time"""
+    original_clip = session.get(VideoClip, clip_id)
+    if not original_clip:
+        raise HTTPException(status_code=404, detail="Video clip not found")
+    
+    # Create duplicate with new values
+    clip_data = original_clip.__dict__.copy()
+    clip_data.pop('id', None)
+    clip_data.pop('created_at', None)
+    clip_data.pop('updated_at', None)
+    
+    # Apply overrides
+    if track_number is not None:
+        clip_data['track_number'] = track_number
+    if start_time is not None:
+        clip_data['start_time'] = start_time
+        # Adjust end time to maintain duration
+        duration = original_clip.end_time - original_clip.start_time
+        clip_data['end_time'] = start_time + duration
+    
+    # Add " (Copy)" to the name
+    clip_data['name'] = f"{original_clip.name} (Copy)"
+    
+    duplicate_clip = VideoClip(**clip_data)
+    session.add(duplicate_clip)
+    session.commit()
+    session.refresh(duplicate_clip)
+    return duplicate_clip
