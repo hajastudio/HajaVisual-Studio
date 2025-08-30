@@ -1,28 +1,35 @@
-from sqlmodel import SQLModel, create_engine, Session
-from typing import Generator
-import os
+        from sqlmodel import create_engine, Session, SQLModel
+        import os
 
-# Database configuration - use PostgreSQL from environment
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
+        # --- CONFIGURAÇÃO DA BASE DE DADOS ---
+        DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///database.db")
 
-# Create engine with proper configuration
-if "postgresql" in DATABASE_URL or "postgres" in DATABASE_URL:
-    engine = create_engine(DATABASE_URL, echo=True)
-else:
-    # Fallback to SQLite
-    engine = create_engine(
-        DATABASE_URL,
-        echo=True,
-        connect_args={"check_same_thread": False}
-    )
+        # O `connect_args` é específico para o SQLite e permite múltiplas threads.
+        # Para o PostgreSQL, pode ser removido.
+        engine = create_engine(DATABASE_URL, echo=True, connect_args={"check_same_thread": False})
 
+        # Flag para garantir que as tabelas são criadas apenas uma vez.
+        _tables_created = False
 
-def create_db_and_tables():
-    """Create database and tables"""
-    SQLModel.metadata.create_all(engine)
+        def create_db_and_tables():
+            """
+            Cria todas as tabelas na base de dados se ainda não tiverem sido criadas.
+            Esta função será chamada de forma "preguiçosa" pela primeira vez que uma sessão for pedida.
+            """
+            global _tables_created
+            if not _tables_created:
+                print("🚀 Creating database tables for the first time...")
+                # Importe todos os seus modelos aqui para que o SQLModel os conheça.
+                from . import models
+                SQLModel.metadata.create_all(engine)
+                _tables_created = True
+                print("✅ Database tables created successfully.")
 
-
-def get_session() -> Generator[Session, None, None]:
-    """Dependency to get database session"""
-    with Session(engine) as session:
-        yield session
+        def get_session():
+            """
+            Fornece uma sessão de base de dados.
+            Chama a função de criação de tabelas na primeira vez que é executada.
+            """
+            create_db_and_tables() # A magia acontece aqui!
+            with Session(engine) as session:
+                yield session

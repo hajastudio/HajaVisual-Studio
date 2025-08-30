@@ -31,6 +31,11 @@ task = "shell.exec"
 args = "python start.py"
 
 [deployment]
-run = ["sh", "-c", "uvicorn app.api:app --host 0.0.0.0 --port 8000"]
-deploymentTarget = "cloudrun"
-build = ["sh", "-c", "cd frontend && npm install && npm run build && cd .. && cp -r frontend/dist ./dist && pip install -r backend/requirements.txt"]
+# O comando de construção. Primeiro, constrói o nosso frontend.
+# Depois, instala as dependências do nosso backend.
+build = ["sh", "-c", "cd frontend && npm install && npm run build && cd .. && pip install -r backend/requirements.txt"]
+
+# O comando para iniciar a aplicação no deploy.
+# Este comando é mais robusto: ele usa o módulo Python para encontrar e
+# iniciar o nosso servidor, garantindo que ele sabe onde está.
+run = ["sh", "-c", "python -m uvicorn backend.app.api:app --host 0.0.0.0 --port 8000"]

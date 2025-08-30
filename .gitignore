@@ -1,0 +1,72 @@
+# Dependencies
+node_modules/
+.pythonlibs/
+
+# Build outputs
+dist/
+build/
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Cache directories
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Local state
+.local/
+.upm/
+
+# Uploads and temporary files
+uploads/
+temp/
+tmp/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test and debug files
+test_*.py
+*_test.py
+debug_*.py
+complete_test.py
+demo_roteiro.py
+final_demo.py
+simple_test.py
+test_app.py
+test_fix.py
+test_projects.py
+test_scene_generation.py
+test_script.py
+deployment_js.txt
+deployment_output.html
+
+# Logs
+*.log
+logs/
+
+# Package manager lock files (keep package-lock.json but ignore others)
+yarn.lock
+pnpm-lock.yaml
+
+# UV lock file (Python package manager)
+uv.lock
