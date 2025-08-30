@@ -89,6 +89,14 @@ async def setup_static_files():
             # Mount to /assets (not /static) to match HTML references
             app.mount("/assets", StaticFiles(directory=str(frontend_assets)), name="assets")
             print(f"✅ Frontend assets mounted to /assets from: {frontend_assets}")
+            
+            # Add explicit asset serving route to ensure proper MIME types
+            @app.get("/assets/{filename}", include_in_schema=False, priority=1)
+            async def serve_asset_files(filename: str):
+                asset_file = frontend_assets / filename
+                if asset_file.exists():
+                    return FileResponse(str(asset_file))
+                raise HTTPException(status_code=404, detail="Asset not found")
         
         print(f"✅ Static files from dist root will be served via individual routes")
         
@@ -1416,9 +1424,9 @@ async def serve_spa_catchall(path: str):
     """Catch-all route to serve React SPA for client-side routing"""
     global _frontend_dist_path
     
-    # Avoid serving API routes through this handler
-    if path.startswith("api/"):
-        raise HTTPException(status_code=404, detail="API endpoint not found")
+    # Avoid serving API routes AND ASSETS through this handler
+    if path.startswith(("api/", "assets/")):
+        raise HTTPException(status_code=404, detail="Endpoint not found")
     
     # Use the same robust path resolution as the root route
     if _frontend_dist_path is None:
