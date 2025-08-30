@@ -50,10 +50,12 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-# Mount static files for serving generated images
-uploads_dir = Path("uploads")
-uploads_dir.mkdir(exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+# Lazy load static files mounting
+@app.on_event("startup")
+async def setup_static_files():
+    uploads_dir = Path("uploads")
+    uploads_dir.mkdir(exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # Root and health endpoints
 @app.get("/", tags=["root"])
