@@ -1,4 +1,5 @@
 import uvicorn
+import os
 
 if __name__ == "__main__":
     # Optimize for Autoscale: disable reload in production
