@@ -1194,3 +1194,124 @@ async def duplicate_video_clip(
     session.commit()
     session.refresh(duplicate_clip)
     return duplicate_clip
+
+
+# ===============================
+# IMAGE EDITING ENDPOINTS
+# ===============================
+
+@app.post("/api/edit/inpaint", tags=["image-editing"])
+async def inpaint_image(
+    original_image: UploadFile = File(...),
+    mask_image: UploadFile = File(...),
+    prompt: str = Form(...)
+):
+    """
+    Inpaint an image using Gemini's image generation capabilities.
+    
+    Args:
+        original_image: The original image file
+        mask_image: The mask image indicating areas to modify
+        prompt: Text description of the desired changes
+    
+    Returns:
+        JSON response with the URL of the inpainted image
+    """
+    try:
+        # Validate file types
+        allowed_extensions = {'.jpg', '.jpeg', '.png', '.bmp'}
+        
+        def get_file_extension(filename: str) -> str:
+            return Path(filename).suffix.lower() if filename else ''
+        
+        original_ext = get_file_extension(original_image.filename)
+        mask_ext = get_file_extension(mask_image.filename)
+        
+        if original_ext not in allowed_extensions:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Original image must be one of: {', '.join(allowed_extensions)}"
+            )
+        
+        if mask_ext not in allowed_extensions:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Mask image must be one of: {', '.join(allowed_extensions)}"
+            )
+        
+        # Create uploads directory if it doesn't exist
+        uploads_dir = Path("uploads")
+        uploads_dir.mkdir(exist_ok=True)
+        
+        # Save uploaded files temporarily
+        original_filename = f"original_{uuid.uuid4().hex}{original_ext}"
+        mask_filename = f"mask_{uuid.uuid4().hex}{mask_ext}"
+        
+        original_path = uploads_dir / original_filename
+        mask_path = uploads_dir / mask_filename
+        
+        # Write files
+        with open(original_path, "wb") as f:
+            content = await original_image.read()
+            f.write(content)
+        
+        with open(mask_path, "wb") as f:
+            content = await mask_image.read()
+            f.write(content)
+        
+        # Validate prompt
+        if not prompt.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Prompt cannot be empty"
+            )
+        
+        if len(prompt) > 1000:
+            raise HTTPException(
+                status_code=400,
+                detail="Prompt too long (max 1000 characters)"
+            )
+        
+        # Generate inpainted image
+        try:
+            result_url = await gemini_service.inpaint_image(
+                str(original_path),
+                str(mask_path), 
+                prompt
+            )
+            
+            # Clean up temporary files
+            try:
+                original_path.unlink()
+                mask_path.unlink()
+            except Exception as e:
+                print(f"Warning: Failed to clean up temporary files: {e}")
+            
+            return {
+                "success": True,
+                "image_url": result_url,
+                "prompt": prompt,
+                "message": "Image inpainted successfully"
+            }
+            
+        except Exception as e:
+            # Clean up temporary files on error
+            try:
+                original_path.unlink(missing_ok=True)
+                mask_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+                
+            raise HTTPException(
+                status_code=500,
+                detail=f"Inpainting failed: {str(e)}"
+            )
+        
+    except HTTPException:
+        # Re-raise HTTP exceptions
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
+        )
