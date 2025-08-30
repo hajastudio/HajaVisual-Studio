@@ -24,7 +24,7 @@ runButton = "Start Full Stack"
 [[workflows.workflow]]
 name = "Start Full Stack"
 author = 43649252
-mode = "sequential"
+mode = "parallel"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
