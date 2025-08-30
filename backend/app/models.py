@@ -52,6 +52,15 @@ class Phase(BaseModel, table=True):
     assets: List["Asset"] = Relationship(back_populates="phase")
 
 
+# Project model - for creative projects combining multiple entities
+class Project(BaseModel, table=True):
+    name: str = Field(index=True)
+    description: Optional[str] = None
+    thumbnail_url: Optional[str] = None  # URL or path to project thumbnail
+    status: str = Field(default="active")  # active, completed, archived
+    is_active: bool = Field(default=True)
+
+
 # Agent model - for storing AI agents with system prompts
 class Agent(BaseModel, table=True):
     name: str = Field(index=True)
@@ -202,3 +211,21 @@ class SceneGenerationResponse(SQLModel):
     scenario_name: str = Field(description="Name of the scenario")
     style_name: str = Field(description="Name of the style")
     timestamp: datetime = Field(description="When the scene was generated")
+
+
+# Project Pydantic models
+class ProjectCreate(SQLModel):
+    name: str
+    description: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    status: str = "active"
+
+
+class ProjectRead(SQLModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    thumbnail_url: Optional[str] = None
+    status: str
+    is_active: bool
+    created_at: datetime

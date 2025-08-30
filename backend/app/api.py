@@ -5,11 +5,12 @@ from typing import List
 
 from .database import create_db_and_tables, get_session
 from .models import (
-    Entity, Phase, Asset, Agent,
+    Entity, Phase, Asset, Agent, Project,
     EntityCreate, EntityRead, EntityWithPhases, EntityWithAssets,
     PhaseCreate, PhaseRead, PhaseWithAssets,
     AssetCreate, AssetRead,
     AgentCreate, AgentRead,
+    ProjectCreate, ProjectRead,
     ScriptGenerationRequest, ScriptGenerationResponse,
     SceneGenerationRequest, SceneGenerationResponse,
     EntityType, AssetType
@@ -381,6 +382,74 @@ async def delete_agent(agent_id: int, session: Session = Depends(get_session)):
     session.add(agent)
     session.commit()
     return {"message": "Agent deleted successfully"}
+
+
+# ===============================
+# PROJECT ENDPOINTS
+# ===============================
+
+@app.post("/api/projects", response_model=ProjectRead, tags=["projects"])
+async def create_project(project: ProjectCreate, session: Session = Depends(get_session)):
+    """Create a new project"""
+    db_project = Project.model_validate(project)
+    session.add(db_project)
+    session.commit()
+    session.refresh(db_project)
+    return db_project
+
+@app.get("/api/projects", response_model=List[ProjectRead], tags=["projects"])
+async def get_projects(
+    active_only: bool = True,
+    session: Session = Depends(get_session)
+):
+    """Get all projects"""
+    query = select(Project)
+    
+    if active_only:
+        query = query.where(Project.is_active == True)
+    
+    projects = session.exec(query).all()
+    return projects
+
+@app.get("/api/projects/{project_id}", response_model=ProjectRead, tags=["projects"])
+async def get_project(project_id: int, session: Session = Depends(get_session)):
+    """Get a specific project by ID"""
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+@app.put("/api/projects/{project_id}", response_model=ProjectRead, tags=["projects"])
+async def update_project(
+    project_id: int,
+    project_update: ProjectCreate,
+    session: Session = Depends(get_session)
+):
+    """Update a project"""
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    project_data = project_update.model_dump(exclude_unset=True)
+    for key, value in project_data.items():
+        setattr(project, key, value)
+    
+    session.add(project)
+    session.commit()
+    session.refresh(project)
+    return project
+
+@app.delete("/api/projects/{project_id}", tags=["projects"])
+async def delete_project(project_id: int, session: Session = Depends(get_session)):
+    """Soft delete a project"""
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    project.is_active = False
+    session.add(project)
+    session.commit()
+    return {"message": "Project deleted successfully"}
 
 
 # ===============================
