@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form, Request
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -127,12 +127,14 @@ async def serve_spa():
     else:
         raise HTTPException(status_code=404, detail="Frontend build files not found")
 
-# API root endpoint (for API documentation)
-@app.get("/api", tags=["root"])
+# Create API router for all API endpoints
+api_router = APIRouter()
+
+@api_router.get("/", tags=["root"])
 async def read_root() -> dict:
     return {"message": "Welcome to Creative Asset Management API!"}
 
-@app.get("/api/health", tags=["health"])
+@api_router.get("/health", tags=["health"])
 async def health_check():
     return {"status": "healthy", "database": "connected"}
 
@@ -174,7 +176,7 @@ async def serve_root_static(request: Request):
 # ENTITY ENDPOINTS
 # ===============================
 
-@app.post("/api/entities", response_model=EntityRead, tags=["entities"])
+@api_router.post("/entities", response_model=EntityRead, tags=["entities"])
 async def create_entity(entity: EntityCreate, session: Session = Depends(get_session)):
     """Create a new entity (character, style, etc.)"""
     db_entity = Entity.model_validate(entity)
@@ -183,7 +185,7 @@ async def create_entity(entity: EntityCreate, session: Session = Depends(get_ses
     session.refresh(db_entity)
     return db_entity
 
-@app.get("/api/entities", response_model=List[EntityRead], tags=["entities"])
+@api_router.get("/entities", response_model=List[EntityRead], tags=["entities"])
 async def get_entities(
     entity_type: EntityType = None,
     active_only: bool = True,
@@ -200,7 +202,7 @@ async def get_entities(
     entities = session.exec(query).all()
     return entities
 
-@app.get("/api/entities/{entity_id}", response_model=EntityRead, tags=["entities"])
+@api_router.get("/entities/{entity_id}", response_model=EntityRead, tags=["entities"])
 async def get_entity(entity_id: int, session: Session = Depends(get_session)):
     """Get a specific entity by ID"""
     entity = session.get(Entity, entity_id)
@@ -208,7 +210,7 @@ async def get_entity(entity_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="Entity not found")
     return entity
 
-@app.get("/api/entities/{entity_id}/with-phases", response_model=EntityWithPhases, tags=["entities"])
+@api_router.get("/entities/{entity_id}/with-phases", response_model=EntityWithPhases, tags=["entities"])
 async def get_entity_with_phases(entity_id: int, session: Session = Depends(get_session)):
     """Get entity with all its phases"""
     entity = session.get(Entity, entity_id)
@@ -216,7 +218,7 @@ async def get_entity_with_phases(entity_id: int, session: Session = Depends(get_
         raise HTTPException(status_code=404, detail="Entity not found")
     return entity
 
-@app.get("/api/entities/{entity_id}/with-assets", response_model=EntityWithAssets, tags=["entities"])
+@api_router.get("/entities/{entity_id}/with-assets", response_model=EntityWithAssets, tags=["entities"])
 async def get_entity_with_assets(entity_id: int, session: Session = Depends(get_session)):
     """Get entity with all its assets"""
     entity = session.get(Entity, entity_id)
@@ -224,7 +226,7 @@ async def get_entity_with_assets(entity_id: int, session: Session = Depends(get_
         raise HTTPException(status_code=404, detail="Entity not found")
     return entity
 
-@app.put("/api/entities/{entity_id}", response_model=EntityRead, tags=["entities"])
+@api_router.put("/entities/{entity_id}", response_model=EntityRead, tags=["entities"])
 async def update_entity(
     entity_id: int, 
     entity_update: EntityCreate, 
@@ -244,7 +246,7 @@ async def update_entity(
     session.refresh(entity)
     return entity
 
-@app.delete("/api/entities/{entity_id}", tags=["entities"])
+@api_router.delete("/entities/{entity_id}", tags=["entities"])
 async def delete_entity(entity_id: int, session: Session = Depends(get_session)):
     """Soft delete an entity"""
     entity = session.get(Entity, entity_id)
@@ -261,7 +263,7 @@ async def delete_entity(entity_id: int, session: Session = Depends(get_session))
 # PHASE ENDPOINTS
 # ===============================
 
-@app.post("/api/phases", response_model=PhaseRead, tags=["phases"])
+@api_router.post("/phases", response_model=PhaseRead, tags=["phases"])
 async def create_phase(phase: PhaseCreate, session: Session = Depends(get_session)):
     """Create a new phase for an entity"""
     # Verify entity exists
@@ -275,7 +277,7 @@ async def create_phase(phase: PhaseCreate, session: Session = Depends(get_sessio
     session.refresh(db_phase)
     return db_phase
 
-@app.get("/api/phases", response_model=List[PhaseRead], tags=["phases"])
+@api_router.get("/phases", response_model=List[PhaseRead], tags=["phases"])
 async def get_phases(
     entity_id: int = None,
     active_only: bool = True,
@@ -293,7 +295,7 @@ async def get_phases(
     phases = session.exec(query).all()
     return phases
 
-@app.get("/api/phases/{phase_id}", response_model=PhaseRead, tags=["phases"])
+@api_router.get("/phases/{phase_id}", response_model=PhaseRead, tags=["phases"])
 async def get_phase(phase_id: int, session: Session = Depends(get_session)):
     """Get a specific phase by ID"""
     phase = session.get(Phase, phase_id)
@@ -301,7 +303,7 @@ async def get_phase(phase_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="Phase not found")
     return phase
 
-@app.get("/api/phases/{phase_id}/with-assets", response_model=PhaseWithAssets, tags=["phases"])
+@api_router.get("/phases/{phase_id}/with-assets", response_model=PhaseWithAssets, tags=["phases"])
 async def get_phase_with_assets(phase_id: int, session: Session = Depends(get_session)):
     """Get phase with all its assets"""
     phase = session.get(Phase, phase_id)
@@ -309,7 +311,7 @@ async def get_phase_with_assets(phase_id: int, session: Session = Depends(get_se
         raise HTTPException(status_code=404, detail="Phase not found")
     return phase
 
-@app.put("/api/phases/{phase_id}", response_model=PhaseRead, tags=["phases"])
+@api_router.put("/phases/{phase_id}", response_model=PhaseRead, tags=["phases"])
 async def update_phase(
     phase_id: int,
     phase_update: PhaseCreate,
@@ -329,7 +331,7 @@ async def update_phase(
     session.refresh(phase)
     return phase
 
-@app.delete("/api/phases/{phase_id}", tags=["phases"])
+@api_router.delete("/phases/{phase_id}", tags=["phases"])
 async def delete_phase(phase_id: int, session: Session = Depends(get_session)):
     """Soft delete a phase"""
     phase = session.get(Phase, phase_id)
@@ -346,7 +348,7 @@ async def delete_phase(phase_id: int, session: Session = Depends(get_session)):
 # ASSET ENDPOINTS
 # ===============================
 
-@app.post("/api/assets", response_model=AssetRead, tags=["assets"])
+@api_router.post("/assets", response_model=AssetRead, tags=["assets"])
 async def create_asset(asset: AssetCreate, session: Session = Depends(get_session)):
     """Create a new asset (prompt, reference, etc.)"""
     # Verify entity exists
@@ -368,7 +370,7 @@ async def create_asset(asset: AssetCreate, session: Session = Depends(get_sessio
     session.refresh(db_asset)
     return db_asset
 
-@app.get("/api/assets", response_model=List[AssetRead], tags=["assets"])
+@api_router.get("/assets", response_model=List[AssetRead], tags=["assets"])
 async def get_assets(
     entity_id: int = None,
     phase_id: int = None,
@@ -391,7 +393,7 @@ async def get_assets(
     assets = session.exec(query).all()
     return assets
 
-@app.get("/api/assets/{asset_id}", response_model=AssetRead, tags=["assets"])
+@api_router.get("/assets/{asset_id}", response_model=AssetRead, tags=["assets"])
 async def get_asset(asset_id: int, session: Session = Depends(get_session)):
     """Get a specific asset by ID"""
     asset = session.get(Asset, asset_id)
@@ -399,7 +401,7 @@ async def get_asset(asset_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="Asset not found")
     return asset
 
-@app.put("/api/assets/{asset_id}", response_model=AssetRead, tags=["assets"])
+@api_router.put("/assets/{asset_id}", response_model=AssetRead, tags=["assets"])
 async def update_asset(
     asset_id: int,
     asset_update: AssetCreate,
@@ -419,7 +421,7 @@ async def update_asset(
     session.refresh(asset)
     return asset
 
-@app.delete("/api/assets/{asset_id}", tags=["assets"])
+@api_router.delete("/assets/{asset_id}", tags=["assets"])
 async def delete_asset(asset_id: int, session: Session = Depends(get_session)):
     """Soft delete an asset"""
     asset = session.get(Asset, asset_id)
@@ -432,7 +434,7 @@ async def delete_asset(asset_id: int, session: Session = Depends(get_session)):
     return {"message": "Asset deleted successfully"}
 
 
-@app.post("/api/assets/upload", response_model=AssetRead, tags=["assets"])
+@api_router.post("/assets/upload", response_model=AssetRead, tags=["assets"])
 async def upload_asset(
     file: UploadFile = File(...),
     entity_id: int = Form(...),
@@ -507,7 +509,7 @@ async def upload_asset(
 # AGENT ENDPOINTS
 # ===============================
 
-@app.post("/api/agents", response_model=AgentRead, tags=["agents"])
+@api_router.post("/agents", response_model=AgentRead, tags=["agents"])
 async def create_agent(agent: AgentCreate, session: Session = Depends(get_session)):
     """Create a new AI agent with system prompt"""
     db_agent = Agent.model_validate(agent)
@@ -516,7 +518,7 @@ async def create_agent(agent: AgentCreate, session: Session = Depends(get_sessio
     session.refresh(db_agent)
     return db_agent
 
-@app.get("/api/agents", response_model=List[AgentRead], tags=["agents"])
+@api_router.get("/agents", response_model=List[AgentRead], tags=["agents"])
 async def get_agents(
     active_only: bool = True,
     session: Session = Depends(get_session)
@@ -530,7 +532,7 @@ async def get_agents(
     agents = session.exec(query).all()
     return agents
 
-@app.get("/api/agents/{agent_id}", response_model=AgentRead, tags=["agents"])
+@api_router.get("/agents/{agent_id}", response_model=AgentRead, tags=["agents"])
 async def get_agent(agent_id: int, session: Session = Depends(get_session)):
     """Get a specific agent by ID"""
     agent = session.get(Agent, agent_id)
@@ -538,7 +540,7 @@ async def get_agent(agent_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="Agent not found")
     return agent
 
-@app.put("/api/agents/{agent_id}", response_model=AgentRead, tags=["agents"])
+@api_router.put("/agents/{agent_id}", response_model=AgentRead, tags=["agents"])
 async def update_agent(
     agent_id: int,
     agent_update: AgentCreate,
@@ -558,7 +560,7 @@ async def update_agent(
     session.refresh(agent)
     return agent
 
-@app.delete("/api/agents/{agent_id}", tags=["agents"])
+@api_router.delete("/agents/{agent_id}", tags=["agents"])
 async def delete_agent(agent_id: int, session: Session = Depends(get_session)):
     """Soft delete an agent"""
     agent = session.get(Agent, agent_id)
@@ -575,7 +577,7 @@ async def delete_agent(agent_id: int, session: Session = Depends(get_session)):
 # PROJECT ENDPOINTS
 # ===============================
 
-@app.post("/api/projects", response_model=ProjectRead, tags=["projects"])
+@api_router.post("/projects", response_model=ProjectRead, tags=["projects"])
 async def create_project(project: ProjectCreate, session: Session = Depends(get_session)):
     """Create a new project"""
     db_project = Project.model_validate(project)
@@ -584,7 +586,7 @@ async def create_project(project: ProjectCreate, session: Session = Depends(get_
     session.refresh(db_project)
     return db_project
 
-@app.get("/api/projects", response_model=List[ProjectRead], tags=["projects"])
+@api_router.get("/projects", response_model=List[ProjectRead], tags=["projects"])
 async def get_projects(
     active_only: bool = True,
     session: Session = Depends(get_session)
@@ -598,7 +600,7 @@ async def get_projects(
     projects = session.exec(query).all()
     return projects
 
-@app.get("/api/projects/{project_id}", response_model=ProjectRead, tags=["projects"])
+@api_router.get("/projects/{project_id}", response_model=ProjectRead, tags=["projects"])
 async def get_project(project_id: int, session: Session = Depends(get_session)):
     """Get a specific project by ID"""
     project = session.get(Project, project_id)
@@ -606,7 +608,7 @@ async def get_project(project_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="Project not found")
     return project
 
-@app.put("/api/projects/{project_id}", response_model=ProjectRead, tags=["projects"])
+@api_router.put("/projects/{project_id}", response_model=ProjectRead, tags=["projects"])
 async def update_project(
     project_id: int,
     project_update: ProjectCreate,
@@ -626,7 +628,7 @@ async def update_project(
     session.refresh(project)
     return project
 
-@app.delete("/api/projects/{project_id}", tags=["projects"])
+@api_router.delete("/projects/{project_id}", tags=["projects"])
 async def delete_project(project_id: int, session: Session = Depends(get_session)):
     """Soft delete a project"""
     project = session.get(Project, project_id)
@@ -643,7 +645,7 @@ async def delete_project(project_id: int, session: Session = Depends(get_session
 # SCRIPT GENERATION ENDPOINT
 # ===============================
 
-@app.post("/api/generate/roteiro", response_model=ScriptGenerationResponse, tags=["generation"])
+@api_router.post("/generate/roteiro", response_model=ScriptGenerationResponse, tags=["generation"])
 async def generate_roteiro(
     request: ScriptGenerationRequest,
     session: Session = Depends(get_session)
@@ -685,7 +687,7 @@ async def generate_roteiro(
         )
 
 
-@app.post("/api/generate/scene", response_model=SceneGenerationResponse, tags=["generation"])
+@api_router.post("/generate/scene", response_model=SceneGenerationResponse, tags=["generation"])
 async def generate_scene(
     request: SceneGenerationRequest,
     session: Session = Depends(get_session)
@@ -794,7 +796,7 @@ async def generate_scene(
 # CAROUSEL GENERATION ENDPOINT
 # ===============================
 
-@app.post("/api/generate/carousel", response_model=CarouselGenerationResponse, tags=["generation"])
+@api_router.post("/generate/carousel", response_model=CarouselGenerationResponse, tags=["generation"])
 async def generate_carousel(
     request: CarouselGenerationRequest,
     session: Session = Depends(get_session)
@@ -862,7 +864,7 @@ async def generate_carousel(
 # BACKGROUND GENERATION ENDPOINT
 # ===============================
 
-@app.post("/api/generate/background", response_model=BackgroundGenerationResponse, tags=["generation"])
+@api_router.post("/generate/background", response_model=BackgroundGenerationResponse, tags=["generation"])
 async def generate_background(request: BackgroundGenerationRequest):
     """Generate a background image for a carousel card using AI"""
     
@@ -894,7 +896,7 @@ async def generate_background(request: BackgroundGenerationRequest):
 # VIDEO CLIP GENERATION ENDPOINT
 # ===============================
 
-@app.post("/api/generate/video_clip", response_model=VideoClipGenerationResponse, tags=["generation"])
+@api_router.post("/generate/video_clip", response_model=VideoClipGenerationResponse, tags=["generation"])
 async def generate_video_clip(request: VideoClipGenerationRequest, session: Session = Depends(get_session)):
     """Generate a video clip from an asset's base prompt with additional directorial instructions"""
     
@@ -959,7 +961,7 @@ async def generate_video_clip(request: VideoClipGenerationRequest, session: Sess
 # SOUNDTRACK SUGGESTION ENDPOINT
 # ===============================
 
-@app.post("/api/generate/soundtrack_suggestion", response_model=SoundtrackSuggestionResponse, tags=["generation"])
+@api_router.post("/generate/soundtrack_suggestion", response_model=SoundtrackSuggestionResponse, tags=["generation"])
 async def suggest_soundtrack(request: SoundtrackSuggestionRequest):
     """Analyze project script and suggest soundtrack style"""
     
@@ -995,7 +997,7 @@ async def suggest_soundtrack(request: SoundtrackSuggestionRequest):
 # TRANSITION SCENE GENERATION ENDPOINT
 # ===============================
 
-@app.post("/api/generate/transition_scene", response_model=TransitionSceneGenerationResponse, tags=["generation"])
+@api_router.post("/generate/transition_scene", response_model=TransitionSceneGenerationResponse, tags=["generation"])
 async def generate_transition_scene(request: TransitionSceneGenerationRequest):
     """Generate a transition video clip between two scenes"""
     
@@ -1032,7 +1034,7 @@ async def generate_transition_scene(request: TransitionSceneGenerationRequest):
 # TIMELINE ENDPOINTS
 # ===============================
 
-@app.post("/api/timelines", response_model=TimelineRead, tags=["timelines"])
+@api_router.post("/timelines", response_model=TimelineRead, tags=["timelines"])
 async def create_timeline(timeline: TimelineCreate, session: Session = Depends(get_session)):
     """Create a new timeline"""
     db_timeline = Timeline.model_validate(timeline)
@@ -1041,7 +1043,7 @@ async def create_timeline(timeline: TimelineCreate, session: Session = Depends(g
     session.refresh(db_timeline)
     return db_timeline
 
-@app.get("/api/timelines", response_model=List[TimelineRead], tags=["timelines"])
+@api_router.get("/timelines", response_model=List[TimelineRead], tags=["timelines"])
 async def get_timelines(
     project_id: Optional[int] = None,
     active_only: bool = True,
@@ -1059,7 +1061,7 @@ async def get_timelines(
     timelines = session.exec(query).all()
     return timelines
 
-@app.get("/api/timelines/{timeline_id}", response_model=TimelineWithClips, tags=["timelines"])
+@api_router.get("/timelines/{timeline_id}", response_model=TimelineWithClips, tags=["timelines"])
 async def get_timeline(timeline_id: int, session: Session = Depends(get_session)):
     """Get a specific timeline with its video clips"""
     timeline = session.get(Timeline, timeline_id)
@@ -1079,7 +1081,7 @@ async def get_timeline(timeline_id: int, session: Session = Depends(get_session)
         video_clips=clips_data
     )
 
-@app.put("/api/timelines/{timeline_id}", response_model=TimelineRead, tags=["timelines"])
+@api_router.put("/timelines/{timeline_id}", response_model=TimelineRead, tags=["timelines"])
 async def update_timeline(
     timeline_id: int,
     timeline_update: TimelineUpdate,
@@ -1102,7 +1104,7 @@ async def update_timeline(
     session.refresh(timeline)
     return timeline
 
-@app.delete("/api/timelines/{timeline_id}", tags=["timelines"])
+@api_router.delete("/timelines/{timeline_id}", tags=["timelines"])
 async def delete_timeline(timeline_id: int, session: Session = Depends(get_session)):
     """Soft delete a timeline"""
     timeline = session.get(Timeline, timeline_id)
@@ -1119,7 +1121,7 @@ async def delete_timeline(timeline_id: int, session: Session = Depends(get_sessi
 # VIDEO CLIP ENDPOINTS
 # ===============================
 
-@app.post("/api/video-clips", response_model=VideoClipRead, tags=["video-clips"])
+@api_router.post("/video-clips", response_model=VideoClipRead, tags=["video-clips"])
 async def create_video_clip(clip: VideoClipCreate, session: Session = Depends(get_session)):
     """Create a new video clip"""
     # Verify timeline exists
@@ -1139,7 +1141,7 @@ async def create_video_clip(clip: VideoClipCreate, session: Session = Depends(ge
     session.refresh(db_clip)
     return db_clip
 
-@app.get("/api/video-clips", response_model=List[VideoClipRead], tags=["video-clips"])
+@api_router.get("/video-clips", response_model=List[VideoClipRead], tags=["video-clips"])
 async def get_video_clips(
     timeline_id: Optional[int] = None,
     track_number: Optional[int] = None,
@@ -1164,7 +1166,7 @@ async def get_video_clips(
     clips = session.exec(query).all()
     return clips
 
-@app.get("/api/video-clips/{clip_id}", response_model=VideoClipWithAsset, tags=["video-clips"])
+@api_router.get("/video-clips/{clip_id}", response_model=VideoClipWithAsset, tags=["video-clips"])
 async def get_video_clip(clip_id: int, session: Session = Depends(get_session)):
     """Get a specific video clip with its asset"""
     clip = session.get(VideoClip, clip_id)
@@ -1184,7 +1186,7 @@ async def get_video_clip(clip_id: int, session: Session = Depends(get_session)):
         asset=asset_data
     )
 
-@app.put("/api/video-clips/{clip_id}", response_model=VideoClipRead, tags=["video-clips"])
+@api_router.put("/video-clips/{clip_id}", response_model=VideoClipRead, tags=["video-clips"])
 async def update_video_clip(
     clip_id: int,
     clip_update: VideoClipUpdate,
@@ -1207,7 +1209,7 @@ async def update_video_clip(
     session.refresh(clip)
     return clip
 
-@app.delete("/api/video-clips/{clip_id}", tags=["video-clips"])
+@api_router.delete("/video-clips/{clip_id}", tags=["video-clips"])
 async def delete_video_clip(clip_id: int, session: Session = Depends(get_session)):
     """Soft delete a video clip"""
     clip = session.get(VideoClip, clip_id)
@@ -1219,7 +1221,7 @@ async def delete_video_clip(clip_id: int, session: Session = Depends(get_session
     session.commit()
     return {"message": "Video clip deleted successfully"}
 
-@app.put("/api/video-clips/batch", response_model=VideoClipBatchResponse, tags=["video-clips"])
+@api_router.put("/video-clips/batch", response_model=VideoClipBatchResponse, tags=["video-clips"])
 async def batch_update_video_clips(
     batch_update: VideoClipBatchUpdate,
     session: Session = Depends(get_session)
@@ -1257,7 +1259,7 @@ async def batch_update_video_clips(
     )
 
 # Advanced video clip operations
-@app.post("/api/video-clips/{clip_id}/duplicate", response_model=VideoClipRead, tags=["video-clips"])
+@api_router.post("/video-clips/{clip_id}/duplicate", response_model=VideoClipRead, tags=["video-clips"])
 async def duplicate_video_clip(
     clip_id: int,
     track_number: Optional[int] = None,
@@ -1298,7 +1300,7 @@ async def duplicate_video_clip(
 # IMAGE EDITING ENDPOINTS
 # ===============================
 
-@app.post("/api/edit/inpaint", tags=["image-editing"])
+@api_router.post("/edit/inpaint", tags=["image-editing"])
 async def inpaint_image(
     original_image: UploadFile = File(...),
     mask_image: UploadFile = File(...),
@@ -1414,6 +1416,9 @@ async def inpaint_image(
             detail=f"Internal server error: {str(e)}"
         )
 
+# Mount the API router at /api prefix
+app.include_router(api_router, prefix="/api")
+
 # Catch-all route for SPA - must be last!
 @app.get("/{path:path}", include_in_schema=False)
 async def serve_spa_catchall(path: str):
@@ -1421,7 +1426,7 @@ async def serve_spa_catchall(path: str):
     global _frontend_dist_path
     
     # Avoid serving API routes AND ASSETS through this handler
-    if path.startswith(("api/", "assets/")):
+    if path.startswith(("api", "assets")):
         raise HTTPException(status_code=404, detail="Endpoint not found")
     
     # Use the same robust path resolution as the root route
@@ -1430,10 +1435,9 @@ async def serve_spa_catchall(path: str):
         current_file = Path(__file__).resolve()
         possible_paths = [
             Path("../dist").resolve(),  # For deployment (from backend/ to root dist)
-            Path("./dist").resolve(),  # Alternative deployment path
-            current_file.parent.parent.parent / "frontend" / "dist",  # From backend/app/api.py
+            Path("../frontend/dist").resolve(),  # Development: from backend/ to frontend/dist  
             Path("frontend/dist").resolve(),  # From project root - development
-            Path("../frontend/dist").resolve(),  # Relative from backend/
+            Path("./dist").resolve(),  # Alternative deployment path
         ]
         
         for path_option in possible_paths:
