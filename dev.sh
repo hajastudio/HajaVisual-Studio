@@ -13,7 +13,7 @@ sleep 3
 
 # Start frontend
 echo "Starting React frontend on port 5173..."
-cd ../frontend && npm run dev &
+cd frontend && npm run dev &
 FRONTEND_PID=$!
 
 # Wait for both processes
