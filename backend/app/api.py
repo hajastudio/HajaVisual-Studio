@@ -54,55 +54,51 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
-# Lazy load static files mounting
-@app.on_event("startup")
-async def setup_static_files():
-    global _frontend_dist_path
-    
-    uploads_dir = Path("uploads")
-    uploads_dir.mkdir(exist_ok=True)
-    app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
-    
-    # Mount React build static files - use absolute path resolution
-    # Try multiple possible locations for frontend dist
-    current_file = Path(__file__).resolve()
-    possible_paths = [
-        current_file.parent.parent.parent / "frontend" / "dist",  # From backend/app/api.py
-        Path("frontend/dist").resolve(),  # From project root
-        Path("../frontend/dist").resolve(),  # Relative from backend/
-        Path("./dist").resolve(),  # If dist is in same directory
-    ]
-    
-    frontend_dist = None
-    frontend_assets = None
-    
-    for path in possible_paths:
-        if path.exists() and (path / "index.html").exists():
-            frontend_dist = path
-            frontend_assets = path / "assets"
-            break
-    
-    if frontend_dist:
-        _frontend_dist_path = frontend_dist  # Store globally for SPA serving
-        
-        if frontend_assets and frontend_assets.exists():
-            # Mount to /assets (not /static) to match HTML references
-            app.mount("/assets", StaticFiles(directory=str(frontend_assets)), name="assets")
-            print(f"✅ Frontend assets mounted to /assets from: {frontend_assets}")
-            
-            # Add explicit asset serving route to ensure proper MIME types
-            @app.get("/assets/{filename}", include_in_schema=False, priority=1)
-            async def serve_asset_files(filename: str):
-                asset_file = frontend_assets / filename
-                if asset_file.exists():
-                    return FileResponse(str(asset_file))
-                raise HTTPException(status_code=404, detail="Asset not found")
-        
-        print(f"✅ Static files from dist root will be served via individual routes")
-        
-        print(f"✅ Frontend dist path found: {frontend_dist}")
+# IMMEDIATE STATIC FILE MOUNTING - Don't wait for startup
+print("🚀 MOUNTING STATIC FILES IMMEDIATELY...")
+uploads_dir = Path("uploads")
+uploads_dir.mkdir(exist_ok=True)
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+
+# Mount assets directly at module level
+asset_paths = [
+    Path("../dist/assets"),          # Deployment
+    Path("../frontend/dist/assets"), # Development from backend/
+    Path("frontend/dist/assets"),    # Development from root
+]
+
+_frontend_dist_path = None
+for assets_path in asset_paths:
+    print(f"🔍 Trying to mount: {assets_path.resolve()}")
+    if assets_path.exists():
+        js_files = list(assets_path.glob("*.js"))
+        print(f"📁 Found {len(js_files)} JS files")
+        if js_files:
+            try:
+                app.mount("/assets", StaticFiles(directory=str(assets_path)), name="assets")
+                print(f"✅ ASSETS MOUNTED: {assets_path.resolve()}")
+                _frontend_dist_path = assets_path.parent
+                break
+            except Exception as e:
+                print(f"❌ Mount failed: {e}")
+        else:
+            print(f"📁 No JS files found")
     else:
-        print(f"⚠️ Frontend dist directory not found. Searched paths: {[str(p) for p in possible_paths]}")
+        print(f"❌ Path doesn't exist")
+
+if _frontend_dist_path is None:
+    print("💥 FAILED TO MOUNT ASSETS - BLANK SCREEN INEVITABLE!")
+    # Create emergency mount
+    emergency_assets = Path("../dist/assets")
+    emergency_assets.mkdir(parents=True, exist_ok=True)
+    app.mount("/assets", StaticFiles(directory=str(emergency_assets)), name="assets")
+    _frontend_dist_path = emergency_assets.parent
+    print(f"🆘 Emergency mount: {emergency_assets}")
+
+# Simplified startup function
+@app.on_event("startup") 
+def setup_remaining():
+    print("✅ Startup completed - static files should be mounted at module level")
 
 
 # Serve React app for root and SPA routes
@@ -1433,10 +1429,11 @@ async def serve_spa_catchall(path: str):
         # Find the frontend dist directory
         current_file = Path(__file__).resolve()
         possible_paths = [
+            Path("../dist").resolve(),  # For deployment (from backend/ to root dist)
+            Path("./dist").resolve(),  # Alternative deployment path
             current_file.parent.parent.parent / "frontend" / "dist",  # From backend/app/api.py
-            Path("frontend/dist").resolve(),  # From project root
+            Path("frontend/dist").resolve(),  # From project root - development
             Path("../frontend/dist").resolve(),  # Relative from backend/
-            Path("./dist").resolve(),  # If dist is in same directory
         ]
         
         for path_option in possible_paths:
