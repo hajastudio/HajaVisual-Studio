@@ -2,15 +2,19 @@ from sqlmodel import SQLModel, create_engine, Session
 from typing import Generator
 import os
 
-# Database configuration - force SQLite for local development
-DATABASE_URL = "sqlite:///./app.db"
+# Database configuration - use PostgreSQL from environment
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
 
-# Create engine with SQLite configuration
-engine = create_engine(
-    DATABASE_URL,
-    echo=True,  # Set to False in production
-    connect_args={"check_same_thread": False}
-)
+# Create engine with proper configuration
+if "postgresql" in DATABASE_URL or "postgres" in DATABASE_URL:
+    engine = create_engine(DATABASE_URL, echo=True)
+else:
+    # Fallback to SQLite
+    engine = create_engine(
+        DATABASE_URL,
+        echo=True,
+        connect_args={"check_same_thread": False}
+    )
 
 
 def create_db_and_tables():

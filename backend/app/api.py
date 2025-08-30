@@ -5,12 +5,15 @@ from typing import List
 
 from .database import create_db_and_tables, get_session
 from .models import (
-    Entity, Phase, Asset,
+    Entity, Phase, Asset, Agent,
     EntityCreate, EntityRead, EntityWithPhases, EntityWithAssets,
     PhaseCreate, PhaseRead, PhaseWithAssets,
     AssetCreate, AssetRead,
+    AgentCreate, AgentRead,
+    ScriptGenerationRequest, ScriptGenerationResponse,
     EntityType, AssetType
 )
+from .gemini_service import gemini_service
 
 app = FastAPI(
     title="Creative Asset Management API", 
@@ -309,3 +312,117 @@ async def delete_asset(asset_id: int, session: Session = Depends(get_session)):
     session.add(asset)
     session.commit()
     return {"message": "Asset deleted successfully"}
+
+
+# ===============================
+# AGENT ENDPOINTS
+# ===============================
+
+@app.post("/api/agents", response_model=AgentRead, tags=["agents"])
+async def create_agent(agent: AgentCreate, session: Session = Depends(get_session)):
+    """Create a new AI agent with system prompt"""
+    db_agent = Agent.model_validate(agent)
+    session.add(db_agent)
+    session.commit()
+    session.refresh(db_agent)
+    return db_agent
+
+@app.get("/api/agents", response_model=List[AgentRead], tags=["agents"])
+async def get_agents(
+    active_only: bool = True,
+    session: Session = Depends(get_session)
+):
+    """Get all agents"""
+    query = select(Agent)
+    
+    if active_only:
+        query = query.where(Agent.is_active == True)
+    
+    agents = session.exec(query).all()
+    return agents
+
+@app.get("/api/agents/{agent_id}", response_model=AgentRead, tags=["agents"])
+async def get_agent(agent_id: int, session: Session = Depends(get_session)):
+    """Get a specific agent by ID"""
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return agent
+
+@app.put("/api/agents/{agent_id}", response_model=AgentRead, tags=["agents"])
+async def update_agent(
+    agent_id: int,
+    agent_update: AgentCreate,
+    session: Session = Depends(get_session)
+):
+    """Update an agent"""
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    
+    agent_data = agent_update.model_dump(exclude_unset=True)
+    for key, value in agent_data.items():
+        setattr(agent, key, value)
+    
+    session.add(agent)
+    session.commit()
+    session.refresh(agent)
+    return agent
+
+@app.delete("/api/agents/{agent_id}", tags=["agents"])
+async def delete_agent(agent_id: int, session: Session = Depends(get_session)):
+    """Soft delete an agent"""
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    
+    agent.is_active = False
+    session.add(agent)
+    session.commit()
+    return {"message": "Agent deleted successfully"}
+
+
+# ===============================
+# SCRIPT GENERATION ENDPOINT
+# ===============================
+
+@app.post("/api/generate/roteiro", response_model=ScriptGenerationResponse, tags=["generation"])
+async def generate_roteiro(
+    request: ScriptGenerationRequest,
+    session: Session = Depends(get_session)
+):
+    """Generate a script (roteiro) using an AI agent and user's idea"""
+    
+    # Fetch the agent from database
+    agent = session.get(Agent, request.agent_id)
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    
+    if not agent.is_active:
+        raise HTTPException(status_code=400, detail="Agent is not active")
+    
+    try:
+        # Generate script using Gemini service
+        script = gemini_service.generate_script_sync(
+            user_idea=request.idea,
+            system_prompt=agent.system_prompt,
+            model_name=agent.model_name,
+            temperature=agent.temperature,
+            max_tokens=agent.max_tokens
+        )
+        
+        from datetime import datetime
+        
+        response = ScriptGenerationResponse(
+            script=script,
+            agent_name=agent.name,
+            timestamp=datetime.utcnow()
+        )
+        
+        return response
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to generate script: {str(e)}"
+        )

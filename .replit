@@ -1,8 +1,12 @@
-modules = ["python-3.11", "nodejs-20"]
+modules = ["python-3.11", "nodejs-20", "postgresql-16"]
 
 [nix]
 channel = "stable-25_05"
+packages = ["bash"]
 
 [[ports]]
 localPort = 8000
 externalPort = 80
+
+[agent]
+integrations = ["javascript_database==1.0.0", "javascript_gemini==1.0.0"]

@@ -52,6 +52,17 @@ class Phase(BaseModel, table=True):
     assets: List["Asset"] = Relationship(back_populates="phase")
 
 
+# Agent model - for storing AI agents with system prompts
+class Agent(BaseModel, table=True):
+    name: str = Field(index=True)
+    description: Optional[str] = None
+    system_prompt: str  # The system prompt for this agent
+    model_name: str = Field(default="gemini-2.5-flash")  # Default Gemini model
+    temperature: float = Field(default=0.7, ge=0.0, le=2.0)  # Model temperature
+    max_tokens: Optional[int] = Field(default=None, gt=0)  # Max response tokens
+    is_active: bool = Field(default=True)
+
+
 # Asset model - for storing prompts and references
 class Asset(BaseModel, table=True):
     name: str = Field(index=True)
@@ -139,3 +150,37 @@ class EntityWithAssets(EntityRead):
 
 class PhaseWithAssets(PhaseRead):
     assets: List[AssetRead] = []
+
+
+# Agent Pydantic models
+class AgentCreate(SQLModel):
+    name: str
+    description: Optional[str] = None
+    system_prompt: str
+    model_name: str = "gemini-2.5-flash"
+    temperature: float = 0.7
+    max_tokens: Optional[int] = None
+
+
+class AgentRead(SQLModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    system_prompt: str
+    model_name: str
+    temperature: float
+    max_tokens: Optional[int] = None
+    is_active: bool
+    created_at: datetime
+
+
+# Script generation models
+class ScriptGenerationRequest(SQLModel):
+    idea: str
+    agent_id: int
+
+
+class ScriptGenerationResponse(SQLModel):
+    script: str
+    agent_name: str
+    timestamp: datetime
