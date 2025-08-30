@@ -14,6 +14,41 @@ const CarouselWorkspace = () => {
   const [isExporting, setIsExporting] = useState(false)
   const [canvasRef, setCanvasRef] = useState(null)
   const [sidebarTab, setSidebarTab] = useState('generator') // 'generator' or 'assets'
+  const [selectedFormat, setSelectedFormat] = useState('default') // format selection
+
+  // Format configurations
+  const formatOptions = {
+    default: {
+      name: 'Default Canvas',
+      canvasWidth: 1400,
+      canvasHeight: 900,
+      cardWidth: 320,
+      cardHeight: 400
+    },
+    instagram_post: {
+      name: 'Instagram Post (1080x1080)',
+      canvasWidth: 1080,
+      canvasHeight: 1080,
+      cardWidth: 1080,
+      cardHeight: 1080
+    },
+    instagram_portrait: {
+      name: 'Instagram Portrait (1080x1350)',
+      canvasWidth: 1080,
+      canvasHeight: 1350,
+      cardWidth: 1080,
+      cardHeight: 1350
+    },
+    instagram_story: {
+      name: 'Instagram Story (1080x1920)',
+      canvasWidth: 1080,
+      canvasHeight: 1920,
+      cardWidth: 1080,
+      cardHeight: 1920
+    }
+  }
+
+  const currentFormat = formatOptions[selectedFormat]
 
   // Fetch agents for selection
   const { data: agents } = useQuery({
@@ -309,6 +344,34 @@ const CarouselWorkspace = () => {
                 )}
               </div>
 
+              {/* Format Selection */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Format
+                </label>
+                <select
+                  value={selectedFormat}
+                  onChange={(e) => setSelectedFormat(e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  data-testid="select-format"
+                >
+                  {Object.entries(formatOptions).map(([key, format]) => (
+                    <option key={key} value={key}>
+                      {format.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
+                  <div className="text-gray-600 mb-1">Canvas Size:</div>
+                  <div className="text-gray-700">
+                    {currentFormat.canvasWidth} × {currentFormat.canvasHeight} pixels
+                  </div>
+                  <div className="text-gray-700">
+                    Card Size: {currentFormat.cardWidth} × {currentFormat.cardHeight} pixels
+                  </div>
+                </div>
+              </div>
+
               {/* Generation Controls */}
               <div className="space-y-3">
                 <button
@@ -560,6 +623,7 @@ const CarouselWorkspace = () => {
                 carouselSlides={carouselSlides} 
                 onSlidesUpdate={setCarouselSlides}
                 brandingStyles={brandingStyles}
+                format={currentFormat}
               />
             </div>
           )}

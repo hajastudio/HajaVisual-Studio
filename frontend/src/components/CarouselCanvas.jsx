@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { fabric } from 'fabric'
 
-const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandingStyles = null }, ref) => {
+const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandingStyles = null, format = null }, ref) => {
   const canvasRef = useRef(null)
   const [canvas, setCanvas] = useState(null)
+
+  // Default format if none provided
+  const defaultFormat = {
+    canvasWidth: 1400,
+    canvasHeight: 900,
+    cardWidth: 320,
+    cardHeight: 400
+  }
+  
+  const currentFormat = format || defaultFormat
 
   // Expose functions to parent component
   useImperativeHandle(ref, () => ({
@@ -14,8 +24,8 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
   useEffect(() => {
     if (canvasRef.current) {
       const fabricCanvas = new fabric.Canvas(canvasRef.current, {
-        width: 1400,
-        height: 900,
+        width: currentFormat.canvasWidth,
+        height: currentFormat.canvasHeight,
         backgroundColor: '#f1f5f9'
       })
 
@@ -53,7 +63,18 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
         fabricCanvas.dispose()
       }
     }
-  }, [])
+  }, [currentFormat.canvasWidth, currentFormat.canvasHeight])
+
+  // Handle format changes for existing canvas
+  useEffect(() => {
+    if (canvas && currentFormat) {
+      canvas.setDimensions({
+        width: currentFormat.canvasWidth,
+        height: currentFormat.canvasHeight
+      })
+      canvas.renderAll()
+    }
+  }, [canvas, currentFormat])
 
   // Function to add image to canvas
   const addImageToCanvas = (imageUrl, x = 100, y = 100) => {
@@ -111,9 +132,16 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
   const createCarouselCard = (slide, index, x, y) => {
     if (!canvas) return
 
-    const cardWidth = 320
-    const cardHeight = 400
-    const padding = 20
+    const cardWidth = currentFormat.cardWidth
+    const cardHeight = currentFormat.cardHeight
+    const padding = Math.max(20, cardWidth * 0.05) // Dynamic padding based on card size
+
+    // Calculate responsive sizing based on card dimensions
+    const badgeSize = Math.max(15, cardWidth * 0.04)
+    const badgeOffset = Math.max(40, cardWidth * 0.08)
+    const titleFontSize = Math.max(18, cardWidth * 0.04)
+    const contentFontSize = Math.max(14, cardWidth * 0.03)
+    const labelFontSize = Math.max(10, cardWidth * 0.02)
 
     // Apply branding styles or use defaults
     const cardBackground = brandingStyles?.backgroundColor || '#ffffff'
@@ -144,17 +172,17 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
 
     // Create slide number badge
     const slideNumber = new fabric.Circle({
-      left: x + cardWidth - 40,
-      top: y + 15,
-      radius: 15,
+      left: x + cardWidth - badgeOffset,
+      top: y + padding,
+      radius: badgeSize,
       fill: primaryColor,
       selectable: false
     })
 
     const slideNumberText = new fabric.Text(`${index + 1}`, {
-      left: x + cardWidth - 40,
-      top: y + 15,
-      fontSize: 12,
+      left: x + cardWidth - badgeOffset,
+      top: y + padding,
+      fontSize: Math.max(12, badgeSize * 0.8),
       fill: '#ffffff',
       fontFamily: fontFamily,
       fontWeight: 'bold',
@@ -164,18 +192,23 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
       selectable: false
     })
 
+    // Calculate dynamic positioning for content areas
+    const titleHeight = Math.max(60, cardHeight * 0.15)
+    const contentTop = y + titleHeight + padding * 1.5
+    const contentHeight = cardHeight - titleHeight - (padding * 4) - 35 // Reserve space for label
+
     // Create title text box
     const titleText = new fabric.Textbox(slide.title || 'Untitled', {
       left: x + padding,
       top: y + padding,
       width: cardWidth - (padding * 2),
-      fontSize: 18,
+      fontSize: titleFontSize,
       fill: titleColor,
       fontFamily: fontFamily,
       fontWeight: 'bold',
       textAlign: 'left',
       backgroundColor: 'rgba(255, 255, 255, 0.9)',
-      padding: 8,
+      padding: Math.max(8, padding * 0.4),
       cornerStyle: 'circle',
       borderColor: primaryColor,
       editingBorderColor: '#ef4444',
@@ -186,15 +219,15 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
     // Create content text box
     const contentText = new fabric.Textbox(slide.content || 'Add your content here...', {
       left: x + padding,
-      top: y + 80,
+      top: contentTop,
       width: cardWidth - (padding * 2),
-      height: cardHeight - 120,
-      fontSize: 14,
+      height: contentHeight,
+      fontSize: contentFontSize,
       fill: contentColor,
       fontFamily: fontFamily,
       textAlign: 'left',
       backgroundColor: 'rgba(255, 255, 255, 0.9)',
-      padding: 12,
+      padding: Math.max(12, padding * 0.6),
       cornerStyle: 'circle',
       borderColor: primaryColor,
       editingBorderColor: '#ef4444',
@@ -205,8 +238,8 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
     // Create card type label
     const cardLabel = new fabric.Text('CAROUSEL SLIDE', {
       left: x + padding,
-      top: y + cardHeight - 35,
-      fontSize: 10,
+      top: y + cardHeight - (padding + 20),
+      fontSize: labelFontSize,
       fill: '#9ca3af',
       fontFamily: 'Arial',
       fontWeight: 'bold',
@@ -247,23 +280,43 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
       `${brandingStyles.backgroundColor}20` : '#f1f5f9' // Add transparency to background color
     canvas.backgroundColor = canvasBackground
 
-    // Calculate grid layout
-    const cardsPerRow = 3
-    const cardSpacing = 40
-    const cardWidth = 320
-    const cardHeight = 400
-    const startX = 50
-    const startY = 50
+    // Calculate dynamic grid layout based on format
+    const cardWidth = currentFormat.cardWidth
+    const cardHeight = currentFormat.cardHeight
+    const canvasWidth = currentFormat.canvasWidth
+    const canvasHeight = currentFormat.canvasHeight
+    
+    // For social media formats, use single card layout centered
+    const isSocialMediaFormat = cardWidth === cardHeight || cardHeight > cardWidth
+    if (isSocialMediaFormat) {
+      // Single card centered layout for social media formats
+      const x = (canvasWidth - cardWidth) / 2
+      const y = (canvasHeight - cardHeight) / 2
+      
+      // Only show the first slide for social media formats
+      if (carouselSlides.length > 0) {
+        createCarouselCard(carouselSlides[0], 0, x, y)
+      }
+    } else {
+      // Multi-card grid layout for default format
+      const cardSpacing = Math.max(40, cardWidth * 0.125)
+      const startX = Math.max(50, cardSpacing)
+      const startY = Math.max(50, cardSpacing)
+      
+      // Calculate how many cards fit per row
+      const availableWidth = canvasWidth - (startX * 2)
+      const cardsPerRow = Math.max(1, Math.floor(availableWidth / (cardWidth + cardSpacing)))
 
-    carouselSlides.forEach((slide, index) => {
-      const row = Math.floor(index / cardsPerRow)
-      const col = index % cardsPerRow
-      
-      const x = startX + (col * (cardWidth + cardSpacing))
-      const y = startY + (row * (cardHeight + cardSpacing))
-      
-      createCarouselCard(slide, index, x, y)
-    })
+      carouselSlides.forEach((slide, index) => {
+        const row = Math.floor(index / cardsPerRow)
+        const col = index % cardsPerRow
+        
+        const x = startX + (col * (cardWidth + cardSpacing))
+        const y = startY + (row * (cardHeight + cardSpacing))
+        
+        createCarouselCard(slide, index, x, y)
+      })
+    }
 
     canvas.renderAll()
   }
@@ -565,7 +618,7 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
 
       {/* Canvas Info */}
       <div className="mt-4 text-sm text-gray-600 text-center">
-        Canvas Size: 1400 × 900 pixels | {carouselSlides.length} cards loaded | Use mouse to interact with elements
+        Canvas Size: {currentFormat.canvasWidth} × {currentFormat.canvasHeight} pixels | Card Size: {currentFormat.cardWidth} × {currentFormat.cardHeight} pixels | {carouselSlides.length} cards loaded
         {brandingStyles && (
           <div className="mt-2 text-xs">
             🎨 Branding applied: {brandingStyles.fontFamily} font, {brandingStyles.primaryColor} primary color
