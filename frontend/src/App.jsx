@@ -1,25 +1,29 @@
 import { useState, useEffect } from 'react'
-import { ChakraProvider, defaultSystem } from '@chakra-ui/react'
-import Header from './components/Header'
-import ProjectGallery from './components/ProjectGallery'
-import AgentSelector from './components/AgentSelector'
-import StoryboardCanvas from './components/StoryboardCanvas'
-import CarouselWorkspace from './components/CarouselWorkspace'
 
 function App() {
+  const [message, setMessage] = useState('Carregando...')
+
+  useEffect(() => {
+    fetch('/api/health')
+      .then(res => res.json())
+      .then(data => {
+        setMessage(`API funcionando: ${data.status}`)
+      })
+      .catch(err => {
+        setMessage(`Erro na API: ${err.message}`)
+      })
+  }, [])
+
   return (
-    <ChakraProvider value={defaultSystem}>
-      <Header />
-      <div className="max-w-7xl mx-auto">
-        <CarouselWorkspace />
-        <hr className="my-8 border-gray-200" />
-        <StoryboardCanvas />
-        <hr className="my-8 border-gray-200" />
-        <AgentSelector />
-        <hr className="my-8 border-gray-200" />
-        <ProjectGallery />
+    <div style={{padding: '20px', fontFamily: 'Arial', textAlign: 'center'}}>
+      <h1>Sistema de Gestão Criativa</h1>
+      <p>{message}</p>
+      <div style={{marginTop: '20px'}}>
+        <button onClick={() => window.location.reload()}>
+          Recarregar
+        </button>
       </div>
-    </ChakraProvider>
+    </div>
   )
 }
 
