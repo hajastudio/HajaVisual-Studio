@@ -65,6 +65,8 @@ class Project(BaseModel, table=True):
 class Agent(BaseModel, table=True):
     name: str = Field(index=True)
     description: Optional[str] = None
+    specialty: Optional[str] = None  # Agent's area of expertise
+    image_url: Optional[str] = None  # Agent's avatar/profile image
     system_prompt: str  # The system prompt for this agent
     model_name: str = Field(default="gemini-2.5-flash")  # Default Gemini model
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)  # Model temperature
@@ -165,6 +167,8 @@ class PhaseWithAssets(PhaseRead):
 class AgentCreate(SQLModel):
     name: str
     description: Optional[str] = None
+    specialty: Optional[str] = None
+    image_url: Optional[str] = None
     system_prompt: str
     model_name: str = "gemini-2.5-flash"
     temperature: float = 0.7
@@ -175,6 +179,8 @@ class AgentRead(SQLModel):
     id: int
     name: str
     description: Optional[str] = None
+    specialty: Optional[str] = None
+    image_url: Optional[str] = None
     system_prompt: str
     model_name: str
     temperature: float
