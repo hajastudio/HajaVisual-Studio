@@ -12,6 +12,7 @@ const CarouselWorkspace = () => {
   const [selectedBrandingKitId, setSelectedBrandingKitId] = useState('')
   const [brandingStyles, setBrandingStyles] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
+  const [showExportMenu, setShowExportMenu] = useState(false)
   const [canvasRef, setCanvasRef] = useState(null)
   const [sidebarTab, setSidebarTab] = useState('generator') // 'generator' or 'assets'
   const [selectedFormat, setSelectedFormat] = useState('default') // format selection
@@ -156,6 +157,20 @@ const CarouselWorkspace = () => {
     }
   }, [brandingKitAssets])
 
+  // Close export menu when clicking outside
+  React.useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (showExportMenu && !event.target.closest('[data-testid="button-export-dropdown"]')) {
+        setShowExportMenu(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+    }
+  }, [showExportMenu])
+
   // Generate carousel function
   const generateCarousel = async () => {
     if (!idea.trim() || !selectedAgentId) {
@@ -216,14 +231,30 @@ const CarouselWorkspace = () => {
     setCarouselSlides(updatedSlides)
   }
 
-  // Export all carousel cards as individual PNG files
-  const exportCarouselCards = async () => {
+  // Export functions for different formats
+  const handleExport = async (format) => {
     if (!canvasRef || !carouselSlides.length) return
 
     setIsExporting(true)
+    setShowExportMenu(false)
+    
     try {
-      // Call the canvas export function
-      await canvasRef.exportIndividualCards()
+      switch (format) {
+        case 'png':
+          await canvasRef.exportAsImages('png')
+          break
+        case 'jpg':
+          await canvasRef.exportAsImages('jpeg')
+          break
+        case 'pdf':
+          await canvasRef.exportAsPDF()
+          break
+        case 'mp4':
+          await canvasRef.exportAsVideo()
+          break
+        default:
+          await canvasRef.exportIndividualCards()
+      }
     } catch (error) {
       console.error('Error exporting carousel cards:', error)
       alert('Failed to export carousel cards: ' + error.message)
@@ -404,14 +435,59 @@ const CarouselWorkspace = () => {
                 )}
 
                 {carouselSlides.length > 0 && (
-                  <button
-                    onClick={exportCarouselCards}
-                    disabled={isExporting}
-                    className="w-full py-2 px-4 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                    data-testid="button-export-carousel"
-                  >
-                    {isExporting ? '📤 Exporting...' : '📤 Export Carousel'}
-                  </button>
+                  <div className="relative">
+                    <button
+                      onClick={() => setShowExportMenu(!showExportMenu)}
+                      disabled={isExporting}
+                      className="w-full py-2 px-4 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                      data-testid="button-export-dropdown"
+                    >
+                      {isExporting ? '📤 Exporting...' : '📤 Export Carousel'}
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                      </svg>
+                    </button>
+
+                    {/* Export Dropdown Menu */}
+                    {showExportMenu && !isExporting && (
+                      <div className="absolute top-full mt-1 w-full bg-white rounded-lg shadow-lg border border-gray-200 z-10">
+                        <div className="py-1">
+                          <button
+                            onClick={() => handleExport('png')}
+                            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-600 flex items-center gap-2"
+                            data-testid="export-png"
+                          >
+                            🖼️ Export as PNGs
+                            <span className="text-xs text-gray-500 ml-auto">High quality images</span>
+                          </button>
+                          <button
+                            onClick={() => handleExport('jpg')}
+                            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-600 flex items-center gap-2"
+                            data-testid="export-jpg"
+                          >
+                            📷 Export as JPGs
+                            <span className="text-xs text-gray-500 ml-auto">Smaller file size</span>
+                          </button>
+                          <button
+                            onClick={() => handleExport('pdf')}
+                            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-600 flex items-center gap-2"
+                            data-testid="export-pdf"
+                          >
+                            📄 Export as PDF
+                            <span className="text-xs text-gray-500 ml-auto">Single document</span>
+                          </button>
+                          <button
+                            onClick={() => handleExport('mp4')}
+                            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-purple-50 hover:text-purple-600 flex items-center gap-2"
+                            data-testid="export-mp4"
+                          >
+                            🎬 Export as MP4
+                            <span className="text-xs text-gray-500 ml-auto">Video format</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 

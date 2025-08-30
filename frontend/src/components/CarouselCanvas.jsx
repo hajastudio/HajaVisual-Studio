@@ -19,7 +19,10 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
 
   // Expose functions to parent component
   useImperativeHandle(ref, () => ({
-    exportIndividualCards: exportIndividualCards
+    exportIndividualCards: exportIndividualCards,
+    exportAsImages: exportAsImages,
+    exportAsPDF: exportAsPDF,
+    exportAsVideo: exportAsVideo
   }))
 
   // Initialize Fabric.js canvas
@@ -558,6 +561,236 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
       // Small delay between downloads to prevent browser blocking
       await new Promise(resolve => setTimeout(resolve, 200))
     }
+  }
+
+  // Function to export cards as images (PNG or JPG)
+  const exportAsImages = async (format = 'png') => {
+    if (!canvas || !carouselSlides.length) return
+
+    const cardWidth = 320
+    const cardHeight = 400
+    const highResMultiplier = 3 // 3x resolution for high quality
+
+    for (let index = 0; index < carouselSlides.length; index++) {
+      const slide = carouselSlides[index]
+      
+      // Create temporary high-resolution canvas for this card
+      const tempCanvas = new fabric.Canvas(null, {
+        width: cardWidth * highResMultiplier,
+        height: cardHeight * highResMultiplier,
+        backgroundColor: '#f1f5f9'
+      })
+
+      // Apply branding styles or use defaults
+      const cardBackground = brandingStyles?.backgroundColor || '#ffffff'
+      const primaryColor = brandingStyles?.primaryColor || '#3b82f6'
+      const titleColor = brandingStyles?.titleColor || '#1f2937'
+      const contentColor = brandingStyles?.contentColor || '#4b5563'
+      const fontFamily = brandingStyles?.fontFamily || 'Arial'
+      const padding = 20 * highResMultiplier
+
+      // Create card background
+      const cardRect = new fabric.Rect({
+        left: 0,
+        top: 0,
+        width: cardWidth * highResMultiplier,
+        height: cardHeight * highResMultiplier,
+        fill: cardBackground,
+        stroke: brandingStyles?.secondaryColor || '#e2e8f0',
+        strokeWidth: 2 * highResMultiplier,
+        rx: 16 * highResMultiplier,
+        ry: 16 * highResMultiplier,
+        shadow: new fabric.Shadow({
+          color: 'rgba(0, 0, 0, 0.1)',
+          blur: 10 * highResMultiplier,
+          offsetX: 0,
+          offsetY: 4 * highResMultiplier
+        }),
+        selectable: false
+      })
+
+      // Create slide number circle
+      const slideNumber = new fabric.Circle({
+        left: (cardWidth - 60) * highResMultiplier,
+        top: 20 * highResMultiplier,
+        radius: 20 * highResMultiplier,
+        fill: primaryColor,
+        selectable: false
+      })
+
+      // Create slide number text
+      const slideNumberText = new fabric.Text((index + 1).toString(), {
+        left: (cardWidth - 40) * highResMultiplier,
+        top: 30 * highResMultiplier,
+        fontSize: 16 * highResMultiplier,
+        fill: '#ffffff',
+        fontFamily: fontFamily,
+        fontWeight: 'bold',
+        originX: 'center',
+        originY: 'center',
+        selectable: false
+      })
+
+      // Create title text
+      const titleText = new fabric.Textbox(slide.title || 'Slide Title', {
+        left: padding,
+        top: 20 * highResMultiplier,
+        width: (cardWidth - (40)) * highResMultiplier,
+        fontSize: 18 * highResMultiplier,
+        fill: titleColor,
+        fontFamily: fontFamily,
+        fontWeight: 'bold',
+        textAlign: 'left',
+        selectable: false
+      })
+
+      // Create content text
+      const contentText = new fabric.Textbox(slide.content || 'Add your content here...', {
+        left: padding,
+        top: 80 * highResMultiplier,
+        width: (cardWidth - (40)) * highResMultiplier,
+        height: (cardHeight - 120) * highResMultiplier,
+        fontSize: 14 * highResMultiplier,
+        fill: contentColor,
+        fontFamily: fontFamily,
+        textAlign: 'left',
+        selectable: false
+      })
+
+      // Create card type label
+      const cardLabel = new fabric.Text('CAROUSEL SLIDE', {
+        left: padding,
+        top: (cardHeight - 35) * highResMultiplier,
+        fontSize: 10 * highResMultiplier,
+        fill: '#9ca3af',
+        fontFamily: fontFamily,
+        fontWeight: 'bold',
+        selectable: false
+      })
+
+      // Add all elements to temporary canvas
+      tempCanvas.add(cardRect)
+      tempCanvas.add(slideNumber)
+      tempCanvas.add(slideNumberText)
+      tempCanvas.add(titleText)
+      tempCanvas.add(contentText)
+      tempCanvas.add(cardLabel)
+
+      // Render and export
+      await new Promise(resolve => {
+        tempCanvas.renderAll()
+        
+        // Wait a bit for rendering to complete
+        setTimeout(() => {
+          const dataURL = tempCanvas.toDataURL({
+            format: format,
+            quality: format === 'jpeg' ? 0.9 : 1,
+            multiplier: 1 // Already high res from canvas size
+          })
+          
+          // Create download link
+          const link = document.createElement('a')
+          const slideTitle = slide.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()
+          const fileExtension = format === 'jpeg' ? 'jpg' : format
+          link.download = `carousel_slide_${index + 1}_${slideTitle}.${fileExtension}`
+          link.href = dataURL
+          link.click()
+          
+          // Clean up
+          tempCanvas.dispose()
+          resolve()
+        }, 100)
+      })
+
+      // Small delay between downloads to prevent browser blocking
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+  }
+
+  // Function to export cards as PDF
+  const exportAsPDF = async () => {
+    if (!canvas || !carouselSlides.length) return
+
+    const jsPDF = (await import('jspdf')).default
+    
+    const cardWidth = 210 // A4 width in mm
+    const cardHeight = 297 // A4 height in mm
+    
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4'
+    })
+
+    for (let index = 0; index < carouselSlides.length; index++) {
+      const slide = carouselSlides[index]
+      
+      if (index > 0) {
+        pdf.addPage()
+      }
+
+      // Apply branding styles or use defaults
+      const primaryColor = brandingStyles?.primaryColor || '#3b82f6'
+      const titleColor = brandingStyles?.titleColor || '#1f2937'
+      const contentColor = brandingStyles?.contentColor || '#4b5563'
+      
+      // Convert hex colors to RGB
+      const hexToRgb = (hex) => {
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
+        return result ? {
+          r: parseInt(result[1], 16),
+          g: parseInt(result[2], 16),
+          b: parseInt(result[3], 16)
+        } : { r: 0, g: 0, b: 0 }
+      }
+
+      const primaryRgb = hexToRgb(primaryColor)
+      const titleRgb = hexToRgb(titleColor)
+      const contentRgb = hexToRgb(contentColor)
+
+      // Set background color
+      if (brandingStyles?.backgroundColor) {
+        const bgRgb = hexToRgb(brandingStyles.backgroundColor)
+        pdf.setFillColor(bgRgb.r, bgRgb.g, bgRgb.b)
+        pdf.rect(0, 0, cardWidth, cardHeight, 'F')
+      }
+
+      // Add slide number circle
+      pdf.setFillColor(primaryRgb.r, primaryRgb.g, primaryRgb.b)
+      pdf.circle(cardWidth - 20, 20, 8, 'F')
+      
+      // Add slide number text
+      pdf.setTextColor(255, 255, 255)
+      pdf.setFontSize(12)
+      pdf.text((index + 1).toString(), cardWidth - 20, 25, { align: 'center' })
+
+      // Add title
+      pdf.setTextColor(titleRgb.r, titleRgb.g, titleRgb.b)
+      pdf.setFontSize(18)
+      pdf.setFont(undefined, 'bold')
+      const titleLines = pdf.splitTextToSize(slide.title || 'Slide Title', cardWidth - 40)
+      pdf.text(titleLines, 20, 30)
+
+      // Add content
+      pdf.setTextColor(contentRgb.r, contentRgb.g, contentRgb.b)
+      pdf.setFontSize(12)
+      pdf.setFont(undefined, 'normal')
+      const contentLines = pdf.splitTextToSize(slide.content || 'Add your content here...', cardWidth - 40)
+      pdf.text(contentLines, 20, 60)
+
+      // Add footer label
+      pdf.setTextColor(150, 150, 150)
+      pdf.setFontSize(8)
+      pdf.text('CAROUSEL SLIDE', 20, cardHeight - 20)
+    }
+
+    // Download PDF
+    pdf.save('carousel-slides.pdf')
+  }
+
+  // Function to export as MP4 video (placeholder for now)
+  const exportAsVideo = async () => {
+    alert('Video export functionality coming soon! This will use Remotion to create animated videos from your carousel slides.')
   }
 
   // Function to generate background for selected card
