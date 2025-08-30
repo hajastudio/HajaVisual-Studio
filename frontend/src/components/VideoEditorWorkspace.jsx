@@ -34,6 +34,11 @@ const VideoEditorWorkspace = () => {
   const [isGeneratingTransition, setIsGeneratingTransition] = useState(false)
   const [transitionPair, setTransitionPair] = useState(null)
 
+  // Clip trimming state
+  const [isDragging, setIsDragging] = useState(false)
+  const [dragData, setDragData] = useState(null) // { clipId, handle: 'start'|'end', startX, initialTrim }
+  const [dragClipId, setDragClipId] = useState(null)
+
   // Fetch storyboard assets (scenes)
   const { data: storyboardAssets, isLoading: assetsLoading } = useQuery({
     queryKey: ['storyboard-assets'],
@@ -185,6 +190,125 @@ const VideoEditorWorkspace = () => {
     } finally {
       setIsGeneratingTransition(false)
       setTransitionPair(null)
+    }
+  }
+
+  // Handle clip trimming via drag
+  const handleTrimStart = (clipId, handle, event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    
+    const rect = event.currentTarget.closest('.timeline-track').getBoundingClientRect()
+    const startX = event.clientX - rect.left
+    
+    // Find the clip in timeline
+    const track = timeline.find(t => t.clips.some(c => c.id === clipId))
+    const clip = track?.clips.find(c => c.id === clipId)
+    
+    if (!clip) return
+    
+    setIsDragging(true)
+    setDragClipId(clipId)
+    setDragData({
+      clipId,
+      handle,
+      startX,
+      initialTrimStart: clip.trim_start || 0,
+      initialTrimEnd: clip.trim_end || 0,
+      originalStart: clip.start || clip.startTime || 0,
+      originalDuration: clip.duration || 5,
+      clipStart: (clip.start || clip.startTime || 0) * zoom * 2,
+      clipWidth: (clip.duration || 5) * zoom * 2
+    })
+  }
+
+  const handleTrimDrag = (event) => {
+    if (!isDragging || !dragData) return
+    
+    const rect = event.currentTarget.getBoundingClientRect()
+    const currentX = event.clientX - rect.left
+    const deltaX = currentX - dragData.startX
+    const deltaTime = deltaX / (zoom * 2) // Convert pixels to seconds
+    
+    // Update the clip visual position temporarily
+    setTimeline(prev => prev.map(track => ({
+      ...track,
+      clips: track.clips.map(clip => {
+        if (clip.id === dragData.clipId) {
+          if (dragData.handle === 'start') {
+            // Trim from start - increase trim_start, move clip start position
+            const newTrimStart = Math.max(0, dragData.initialTrimStart + deltaTime)
+            const maxTrimStart = dragData.originalDuration - (dragData.initialTrimEnd || 0) - 0.1 // Leave at least 0.1s
+            
+            return {
+              ...clip,
+              trim_start: Math.min(newTrimStart, maxTrimStart),
+              start: dragData.originalStart + Math.min(newTrimStart, maxTrimStart),
+              startTime: dragData.originalStart + Math.min(newTrimStart, maxTrimStart)
+            }
+          } else {
+            // Trim from end - increase trim_end, keep start position
+            const newTrimEnd = Math.max(0, dragData.initialTrimEnd - deltaTime)
+            const maxTrimEnd = dragData.originalDuration - (dragData.initialTrimStart || 0) - 0.1 // Leave at least 0.1s
+            
+            return {
+              ...clip,
+              trim_end: Math.min(newTrimEnd, maxTrimEnd)
+            }
+          }
+        }
+        return clip
+      })
+    })))
+  }
+
+  const handleTrimEnd = async () => {
+    if (!isDragging || !dragData) return
+    
+    try {
+      // Find the updated clip
+      const track = timeline.find(t => t.clips.some(c => c.id === dragData.clipId))
+      const updatedClip = track?.clips.find(c => c.id === dragData.clipId)
+      
+      if (!updatedClip) return
+      
+      // Save to API
+      await fetch(`http://localhost:8000/api/video-clips/${dragData.clipId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          trim_start: updatedClip.trim_start,
+          trim_end: updatedClip.trim_end,
+          start_time: updatedClip.start || updatedClip.startTime
+        })
+      })
+      
+      console.log('Clip trim saved successfully')
+      
+    } catch (error) {
+      console.error('Failed to save clip trim:', error)
+      // Revert changes on error
+      setTimeline(prev => prev.map(track => ({
+        ...track,
+        clips: track.clips.map(clip => {
+          if (clip.id === dragData.clipId) {
+            return {
+              ...clip,
+              trim_start: dragData.initialTrimStart,
+              trim_end: dragData.initialTrimEnd,
+              start: dragData.originalStart,
+              startTime: dragData.originalStart
+            }
+          }
+          return clip
+        })
+      })))
+    } finally {
+      setIsDragging(false)
+      setDragData(null)
+      setDragClipId(null)
     }
   }
 
@@ -611,7 +735,12 @@ const VideoEditorWorkspace = () => {
             </div>
             
             {/* Timeline Tracks */}
-            <div className="flex-1 relative">
+            <div 
+              className="flex-1 relative"
+              onMouseMove={isDragging ? handleTrimDrag : undefined}
+              onMouseUp={isDragging ? handleTrimEnd : undefined}
+              onMouseLeave={isDragging ? handleTrimEnd : undefined}
+            >
               {/* Timeline Ruler */}
               <div className="h-8 bg-gray-900 border-b border-gray-700 relative">
                 {/* Time markers */}
@@ -641,20 +770,46 @@ const VideoEditorWorkspace = () => {
                       <div key={`clip-group-${clip.id}`}>
                         {/* Clip */}
                         <div
-                          className={`absolute top-2 bottom-2 rounded border flex items-center px-2 cursor-pointer transition-colors ${
+                          className={`absolute top-2 bottom-2 rounded border flex items-center px-2 cursor-pointer transition-colors group ${
                             clip.type === 'transition' 
                               ? 'bg-green-600 border-green-500 hover:bg-green-700'
                               : 'bg-blue-600 border-blue-500 hover:bg-blue-700'
-                          }`}
+                          } ${dragClipId === clip.id ? 'ring-2 ring-yellow-400' : ''}`}
                           style={{
                             left: `${(clip.start || clip.startTime || clipIndex * 10) * zoom * 2}%`,
-                            width: `${(clip.duration || 5) * zoom * 2}%`
+                            width: `${((clip.duration || 5) - (clip.trim_start || 0) - (clip.trim_end || 0)) * zoom * 2}%`
                           }}
                           data-testid={`clip-${clip.id}`}
+                          onClick={() => setSelectedClip(clip)}
                         >
-                          <span className="text-xs text-white truncate font-medium">
-                            {clip.name}
-                          </span>
+                          {/* Start trim handle */}
+                          <div
+                            className="absolute left-0 top-0 bottom-0 w-2 bg-yellow-400 opacity-0 group-hover:opacity-80 cursor-ew-resize transition-opacity z-30"
+                            onMouseDown={(e) => handleTrimStart(clip.id, 'start', e)}
+                            title="Drag to trim start"
+                            data-testid={`trim-handle-start-${clip.id}`}
+                          />
+                          
+                          {/* Clip content */}
+                          <div className="flex-1 flex items-center px-1 relative">
+                            <span className="text-xs text-white truncate font-medium">
+                              {clip.name}
+                            </span>
+                            {/* Show trim info when dragging */}
+                            {dragClipId === clip.id && (
+                              <div className="absolute top-full left-0 mt-1 text-xs text-yellow-200 bg-gray-900 px-2 py-1 rounded whitespace-nowrap z-50">
+                                Trim: {(clip.trim_start || 0).toFixed(1)}s - {(clip.trim_end || 0).toFixed(1)}s
+                              </div>
+                            )}
+                          </div>
+                          
+                          {/* End trim handle */}
+                          <div
+                            className="absolute right-0 top-0 bottom-0 w-2 bg-yellow-400 opacity-0 group-hover:opacity-80 cursor-ew-resize transition-opacity z-30"
+                            onMouseDown={(e) => handleTrimStart(clip.id, 'end', e)}
+                            title="Drag to trim end"
+                            data-testid={`trim-handle-end-${clip.id}`}
+                          />
                         </div>
 
                         {/* Transition Button (between clips) */}
