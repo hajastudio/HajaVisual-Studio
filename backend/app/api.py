@@ -86,8 +86,11 @@ async def setup_static_files():
         _frontend_dist_path = frontend_dist  # Store globally for SPA serving
         
         if frontend_assets.exists():
-            app.mount("/static", StaticFiles(directory=str(frontend_assets)), name="static")
-            print(f"✅ Frontend static files mounted from: {frontend_assets}")
+            # Mount to /assets (not /static) to match HTML references
+            app.mount("/assets", StaticFiles(directory=str(frontend_assets)), name="assets")
+            print(f"✅ Frontend assets mounted to /assets from: {frontend_assets}")
+        
+        print(f"✅ Static files from dist root will be served via individual routes")
         
         print(f"✅ Frontend dist path found: {frontend_dist}")
     else:
@@ -128,6 +131,39 @@ async def read_root() -> dict:
 @app.get("/api/health", tags=["health"])
 async def health_check():
     return {"status": "healthy", "database": "connected"}
+
+# Serve individual static files from dist root (like vite.svg, manifest.json, etc.)
+@app.get("/vite.svg", include_in_schema=False)
+@app.get("/manifest.json", include_in_schema=False)  
+@app.get("/favicon.ico", include_in_schema=False)
+async def serve_root_static(request: Request):
+    """Serve static files from the frontend dist root"""
+    global _frontend_dist_path
+    
+    if _frontend_dist_path is None:
+        # Find the frontend dist directory (same logic as before)
+        current_file = Path(__file__).resolve()
+        possible_paths = [
+            current_file.parent.parent.parent / "frontend" / "dist",
+            Path("frontend/dist").resolve(),
+            Path("../frontend/dist").resolve(),
+            Path("./dist").resolve(),
+        ]
+        
+        for path_option in possible_paths:
+            if path_option.exists() and (path_option / "index.html").exists():
+                _frontend_dist_path = path_option
+                break
+    
+    if _frontend_dist_path:
+        # Extract the requested filename from the URL
+        filename = request.url.path.lstrip('/')
+        file_path = _frontend_dist_path / filename
+        
+        if file_path.exists() and file_path.is_file():
+            return FileResponse(str(file_path))
+    
+    raise HTTPException(status_code=404, detail="Static file not found")
 
 
 # ===============================
