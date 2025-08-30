@@ -39,6 +39,20 @@ const VideoEditorWorkspace = () => {
   const [dragData, setDragData] = useState(null) // { clipId, handle: 'start'|'end', startX, initialTrim }
   const [dragClipId, setDragClipId] = useState(null)
 
+  // Clip properties panel state
+  const [showClipProperties, setShowClipProperties] = useState(false)
+  const [selectedTimelineClip, setSelectedTimelineClip] = useState(null)
+  const [clipProperties, setClipProperties] = useState({
+    speed: 1.0,
+    filters: {
+      brightness: 0,
+      contrast: 0,
+      saturation: 0,
+      hue: 0
+    },
+    keyframes: []
+  })
+
   // Fetch storyboard assets (scenes)
   const { data: storyboardAssets, isLoading: assetsLoading } = useQuery({
     queryKey: ['storyboard-assets'],
@@ -309,6 +323,72 @@ const VideoEditorWorkspace = () => {
       setIsDragging(false)
       setDragData(null)
       setDragClipId(null)
+    }
+  }
+
+  // Handle timeline clip selection
+  const handleTimelineClipSelect = (clip) => {
+    setSelectedTimelineClip(clip)
+    setShowClipProperties(true)
+    
+    // Load clip properties from the clip data
+    setClipProperties({
+      speed: clip.speed || 1.0,
+      filters: clip.filters ? (typeof clip.filters === 'string' ? JSON.parse(clip.filters) : clip.filters) : {
+        brightness: 0,
+        contrast: 0,
+        saturation: 0,
+        hue: 0
+      },
+      keyframes: clip.keyframes ? (typeof clip.keyframes === 'string' ? JSON.parse(clip.keyframes) : clip.keyframes) : []
+    })
+  }
+
+  // Handle clip property updates
+  const handleClipPropertyChange = async (property, value) => {
+    if (!selectedTimelineClip) return
+
+    const updatedProperties = { ...clipProperties }
+    
+    if (property === 'speed') {
+      updatedProperties.speed = value
+    } else if (property.startsWith('filters.')) {
+      const filterName = property.split('.')[1]
+      updatedProperties.filters[filterName] = value
+    }
+    
+    setClipProperties(updatedProperties)
+    
+    try {
+      // Save to API
+      const updateData = {}
+      if (property === 'speed') {
+        updateData.speed = value
+      } else if (property.startsWith('filters.')) {
+        updateData.filters = JSON.stringify(updatedProperties.filters)
+      }
+      
+      await fetch(`http://localhost:8000/api/video-clips/${selectedTimelineClip.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updateData)
+      })
+      
+      // Update timeline state
+      setTimeline(prev => prev.map(track => ({
+        ...track,
+        clips: track.clips.map(clip => {
+          if (clip.id === selectedTimelineClip.id) {
+            return { ...clip, ...updateData }
+          }
+          return clip
+        })
+      })))
+      
+    } catch (error) {
+      console.error('Failed to update clip property:', error)
     }
   }
 
@@ -780,7 +860,7 @@ const VideoEditorWorkspace = () => {
                             width: `${((clip.duration || 5) - (clip.trim_start || 0) - (clip.trim_end || 0)) * zoom * 2}%`
                           }}
                           data-testid={`clip-${clip.id}`}
-                          onClick={() => setSelectedClip(clip)}
+                          onClick={() => handleTimelineClipSelect(clip)}
                         >
                           {/* Start trim handle */}
                           <div
@@ -857,6 +937,249 @@ const VideoEditorWorkspace = () => {
           </div>
         </div>
       </div>
+
+      {/* Clip Properties Panel */}
+      {showClipProperties && selectedTimelineClip && (
+        <div className="fixed inset-y-0 right-0 w-80 bg-gray-800 border-l border-gray-700 z-50 overflow-auto">
+          <div className="p-4">
+            {/* Panel Header */}
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-white">Clip Properties</h3>
+              <button
+                onClick={() => setShowClipProperties(false)}
+                className="text-gray-400 hover:text-white transition-colors"
+                data-testid="close-clip-properties"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Clip Info */}
+            <div className="mb-6 p-3 bg-gray-700 rounded-lg">
+              <h4 className="font-medium text-white mb-2">{selectedTimelineClip.name || 'Untitled Clip'}</h4>
+              <div className="text-sm text-gray-300 space-y-1">
+                <div>Duration: {((selectedTimelineClip.duration || 5) - (selectedTimelineClip.trim_start || 0) - (selectedTimelineClip.trim_end || 0)).toFixed(1)}s</div>
+                <div>Track: {selectedTimelineClip.track || 'Video 1'}</div>
+                <div>Position: {(selectedTimelineClip.start || selectedTimelineClip.startTime || 0).toFixed(1)}s</div>
+              </div>
+            </div>
+
+            {/* Speed Control */}
+            <div className="mb-6">
+              <h4 className="text-sm font-semibold text-white mb-3">Speed</h4>
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <label className="text-sm text-gray-300 w-12">Speed:</label>
+                  <input
+                    type="range"
+                    min="0.1"
+                    max="3.0"
+                    step="0.1"
+                    value={clipProperties.speed}
+                    onChange={(e) => handleClipPropertyChange('speed', parseFloat(e.target.value))}
+                    className="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                    data-testid="speed-slider"
+                  />
+                  <input
+                    type="number"
+                    min="0.1"
+                    max="3.0"
+                    step="0.1"
+                    value={clipProperties.speed}
+                    onChange={(e) => handleClipPropertyChange('speed', parseFloat(e.target.value))}
+                    className="w-16 px-2 py-1 bg-gray-700 border border-gray-600 rounded text-white text-sm"
+                    data-testid="speed-input"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleClipPropertyChange('speed', 0.5)}
+                    className="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-xs"
+                  >
+                    0.5x
+                  </button>
+                  <button
+                    onClick={() => handleClipPropertyChange('speed', 1.0)}
+                    className="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-xs"
+                  >
+                    1.0x
+                  </button>
+                  <button
+                    onClick={() => handleClipPropertyChange('speed', 2.0)}
+                    className="px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-xs"
+                  >
+                    2.0x
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Color Correction */}
+            <div className="mb-6">
+              <h4 className="text-sm font-semibold text-white mb-3">Color Correction</h4>
+              <div className="space-y-4">
+                {/* Brightness */}
+                <div className="flex items-center gap-3">
+                  <label className="text-sm text-gray-300 w-20">Brightness:</label>
+                  <input
+                    type="range"
+                    min="-100"
+                    max="100"
+                    value={clipProperties.filters.brightness}
+                    onChange={(e) => handleClipPropertyChange('filters.brightness', parseInt(e.target.value))}
+                    className="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                    data-testid="brightness-slider"
+                  />
+                  <span className="text-sm text-gray-300 w-8 text-right">{clipProperties.filters.brightness}</span>
+                </div>
+
+                {/* Contrast */}
+                <div className="flex items-center gap-3">
+                  <label className="text-sm text-gray-300 w-20">Contrast:</label>
+                  <input
+                    type="range"
+                    min="-100"
+                    max="100"
+                    value={clipProperties.filters.contrast}
+                    onChange={(e) => handleClipPropertyChange('filters.contrast', parseInt(e.target.value))}
+                    className="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                    data-testid="contrast-slider"
+                  />
+                  <span className="text-sm text-gray-300 w-8 text-right">{clipProperties.filters.contrast}</span>
+                </div>
+
+                {/* Saturation */}
+                <div className="flex items-center gap-3">
+                  <label className="text-sm text-gray-300 w-20">Saturation:</label>
+                  <input
+                    type="range"
+                    min="-100"
+                    max="100"
+                    value={clipProperties.filters.saturation}
+                    onChange={(e) => handleClipPropertyChange('filters.saturation', parseInt(e.target.value))}
+                    className="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                    data-testid="saturation-slider"
+                  />
+                  <span className="text-sm text-gray-300 w-8 text-right">{clipProperties.filters.saturation}</span>
+                </div>
+
+                {/* Hue */}
+                <div className="flex items-center gap-3">
+                  <label className="text-sm text-gray-300 w-20">Hue:</label>
+                  <input
+                    type="range"
+                    min="-180"
+                    max="180"
+                    value={clipProperties.filters.hue}
+                    onChange={(e) => handleClipPropertyChange('filters.hue', parseInt(e.target.value))}
+                    className="flex-1 h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                    data-testid="hue-slider"
+                  />
+                  <span className="text-sm text-gray-300 w-8 text-right">{clipProperties.filters.hue}</span>
+                </div>
+
+                {/* Reset Button */}
+                <button
+                  onClick={() => {
+                    const resetFilters = { brightness: 0, contrast: 0, saturation: 0, hue: 0 }
+                    setClipProperties(prev => ({ ...prev, filters: resetFilters }))
+                    handleClipPropertyChange('filters.brightness', 0)
+                    handleClipPropertyChange('filters.contrast', 0)
+                    handleClipPropertyChange('filters.saturation', 0)
+                    handleClipPropertyChange('filters.hue', 0)
+                  }}
+                  className="w-full px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm transition-colors"
+                  data-testid="reset-filters"
+                >
+                  Reset All Filters
+                </button>
+              </div>
+            </div>
+
+            {/* Keyframes */}
+            <div className="mb-6">
+              <h4 className="text-sm font-semibold text-white mb-3">Keyframes</h4>
+              <div className="bg-gray-700 rounded-lg p-3">
+                {clipProperties.keyframes && clipProperties.keyframes.length > 0 ? (
+                  <div className="space-y-2">
+                    {clipProperties.keyframes.map((keyframe, index) => (
+                      <div key={index} className="flex items-center justify-between text-sm text-gray-300 bg-gray-600 p-2 rounded">
+                        <span>Frame {keyframe.time || (index + 1)}</span>
+                        <span className="text-xs text-gray-400">{keyframe.property || 'Transform'}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-4">
+                    <div className="text-gray-400 text-sm mb-2">No keyframes</div>
+                    <button className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs transition-colors">
+                      Add Keyframe
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Transform Controls */}
+            <div className="mb-6">
+              <h4 className="text-sm font-semibold text-white mb-3">Transform</h4>
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <label className="text-gray-300 mb-1 block">Position X:</label>
+                    <input
+                      type="number"
+                      defaultValue="0"
+                      className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-white text-sm"
+                      data-testid="position-x"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-gray-300 mb-1 block">Position Y:</label>
+                    <input
+                      type="number"
+                      defaultValue="0"
+                      className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-white text-sm"
+                      data-testid="position-y"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-gray-300 mb-1 block">Scale X:</label>
+                    <input
+                      type="number"
+                      defaultValue="1"
+                      step="0.1"
+                      className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-white text-sm"
+                      data-testid="scale-x"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-gray-300 mb-1 block">Scale Y:</label>
+                    <input
+                      type="number"
+                      defaultValue="1"
+                      step="0.1"
+                      className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-white text-sm"
+                      data-testid="scale-y"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="text-gray-300 mb-1 block">Rotation:</label>
+                    <input
+                      type="number"
+                      defaultValue="0"
+                      className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-white text-sm"
+                      data-testid="rotation"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
