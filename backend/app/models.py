@@ -264,3 +264,22 @@ class BackgroundGenerationRequest(SQLModel):
 class BackgroundGenerationResponse(SQLModel):
     image_url: str = Field(description="URL to the generated background image")
     timestamp: datetime = Field(description="When the background was generated")
+
+
+# Video clip generation models
+class VideoClipGenerationRequest(SQLModel):
+    asset_id: int = Field(description="ID of the asset containing the base prompt")
+    camera_movement: Optional[str] = Field(default=None, description="Camera movement instructions (e.g., 'zoom in', 'pan left')")
+    angle: Optional[str] = Field(default=None, description="Camera angle instructions (e.g., 'wide shot', 'close-up')")
+    lighting: Optional[str] = Field(default=None, description="Lighting instructions (e.g., 'golden hour', 'dramatic shadows')")
+    duration: Optional[int] = Field(default=5, description="Duration of the video in seconds", ge=1, le=30)
+    additional_instructions: Optional[str] = Field(default=None, description="Additional directorial instructions")
+
+
+class VideoClipGenerationResponse(SQLModel):
+    video_url: str = Field(description="URL to the generated MP4 video clip")
+    base_prompt: str = Field(description="The original base prompt from the asset")
+    structured_prompt: str = Field(description="The final structured prompt sent to the video API")
+    asset_name: str = Field(description="Name of the source asset")
+    duration: int = Field(description="Duration of the generated video in seconds")
+    timestamp: datetime = Field(description="When the video clip was generated")

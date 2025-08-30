@@ -304,6 +304,132 @@ Respond only with the JSON object, no additional text.""")
             
         except Exception as e:
             raise Exception(f"Background image generation failed: {str(e)}")
+    
+    async def generate_video_clip(self, structured_prompt: dict) -> str:
+        """Generate a video clip using a video generation API with structured input"""
+        try:
+            import json
+            import time
+            
+            # Extract components from structured prompt
+            base_prompt = structured_prompt.get("base_prompt", "")
+            directorial_instructions = structured_prompt.get("directorial_instructions", {})
+            duration = structured_prompt.get("duration", 5)
+            video_format = structured_prompt.get("format", "mp4")
+            quality = structured_prompt.get("quality", "high")
+            
+            # Construct a comprehensive video generation prompt
+            video_prompt_parts = [base_prompt]
+            
+            # Add directorial instructions to the prompt
+            if directorial_instructions.get("camera_movement"):
+                video_prompt_parts.append(f"Camera movement: {directorial_instructions['camera_movement']}")
+            
+            if directorial_instructions.get("angle"):
+                video_prompt_parts.append(f"Camera angle: {directorial_instructions['angle']}")
+            
+            if directorial_instructions.get("lighting"):
+                video_prompt_parts.append(f"Lighting: {directorial_instructions['lighting']}")
+            
+            if directorial_instructions.get("additional_instructions"):
+                video_prompt_parts.append(f"Additional instructions: {directorial_instructions['additional_instructions']}")
+            
+            # Join all parts into a comprehensive prompt
+            final_prompt = ". ".join(video_prompt_parts)
+            
+            # Prepare the payload for the video generation API
+            api_payload = {
+                "prompt": final_prompt,
+                "duration": duration,
+                "format": video_format,
+                "quality": quality,
+                "aspect_ratio": "16:9",
+                "fps": 24
+            }
+            
+            print(f"[DEBUG] Video Generation Prompt: {final_prompt}")
+            print(f"[DEBUG] API Payload: {json.dumps(api_payload, indent=2)}")
+            
+            # TODO: Replace this placeholder with actual video generation API call
+            # Example API integration points:
+            # - RunwayML Gen-3: https://api.runwayml.com/v1/generate
+            # - Pika Labs API: https://api.pika.art/generate
+            # - Stability AI Video: https://api.stability.ai/v2beta/image-to-video
+            # - Google Imagen Video: Via Google Cloud APIs
+            
+            # For now, simulate API call with placeholder
+            await self._simulate_video_generation_api(api_payload)
+            
+            # Generate a unique filename for the video
+            video_filename = f"video_clip_{uuid.uuid4().hex}.mp4"
+            video_path = f"uploads/{video_filename}"
+            
+            # Create a placeholder video file for demonstration
+            # In a real implementation, this would be the downloaded video from the API
+            self._create_placeholder_video(video_path, duration)
+            
+            # Return the URL to access the generated video
+            video_url = f"http://localhost:8000/uploads/{video_filename}"
+            
+            return video_url
+            
+        except Exception as e:
+            raise Exception(f"Video clip generation failed: {str(e)}")
+    
+    async def _simulate_video_generation_api(self, payload: dict) -> None:
+        """Simulate a video generation API call with realistic timing"""
+        import asyncio
+        
+        # Simulate API processing time based on video duration
+        duration = payload.get("duration", 5)
+        processing_time = max(10, duration * 2)  # At least 10 seconds, 2x the video duration
+        
+        print(f"[DEBUG] Simulating video generation API call...")
+        print(f"[DEBUG] Estimated processing time: {processing_time} seconds")
+        
+        # Simulate async API call
+        await asyncio.sleep(2)  # Reduced for demo purposes
+        print(f"[DEBUG] Video generation API call completed successfully")
+    
+    def _create_placeholder_video(self, video_path: str, duration: int) -> None:
+        """Create a placeholder video file for demonstration purposes"""
+        try:
+            # Ensure uploads directory exists
+            os.makedirs(os.path.dirname(video_path), exist_ok=True)
+            
+            # Create a simple text file as placeholder for now
+            # In a real implementation, this would be the actual MP4 video file
+            placeholder_content = f"""
+# Video Clip Placeholder
+
+This is a placeholder for the generated video clip.
+
+Duration: {duration} seconds
+Generated at: {datetime.now().isoformat()}
+Format: MP4
+
+In a real implementation, this would be replaced with the actual
+video file downloaded from the video generation API.
+
+The video would contain the visual content based on the provided
+base prompt and directorial instructions.
+"""
+            
+            # For demonstration, create a text file
+            # In production, this would be the actual MP4 video
+            text_path = video_path.replace('.mp4', '.txt')
+            with open(text_path, 'w') as f:
+                f.write(placeholder_content)
+            
+            # Create an empty MP4 placeholder file
+            with open(video_path, 'wb') as f:
+                # Write minimal MP4 header for a valid (though empty) MP4 file
+                f.write(b'\x00\x00\x00\x20ftypmp41\x00\x00\x00\x00mp41isom\x00\x00\x00\x08free')
+            
+            print(f"[DEBUG] Placeholder video file created at: {video_path}")
+            
+        except Exception as e:
+            raise Exception(f"Failed to create placeholder video: {str(e)}")
 
 
 # Global service instance

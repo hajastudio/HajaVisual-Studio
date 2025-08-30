@@ -20,6 +20,7 @@ from .models import (
     SceneGenerationRequest, SceneGenerationResponse,
     CarouselGenerationRequest, CarouselGenerationResponse, CarouselSlide,
     BackgroundGenerationRequest, BackgroundGenerationResponse,
+    VideoClipGenerationRequest, VideoClipGenerationResponse,
     EntityType, AssetType
 )
 from .gemini_service import gemini_service
@@ -783,4 +784,69 @@ async def generate_background(request: BackgroundGenerationRequest):
         raise HTTPException(
             status_code=500, 
             detail=f"Failed to generate background: {str(e)}"
+        )
+
+
+# ===============================
+# VIDEO CLIP GENERATION ENDPOINT
+# ===============================
+
+@app.post("/api/generate/video_clip", response_model=VideoClipGenerationResponse, tags=["generation"])
+async def generate_video_clip(request: VideoClipGenerationRequest, session: Session = Depends(get_session)):
+    """Generate a video clip from an asset's base prompt with additional directorial instructions"""
+    
+    try:
+        # 1. Fetch the original asset from the database
+        asset = session.get(Asset, request.asset_id)
+        if not asset:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        
+        if not asset.is_active:
+            raise HTTPException(status_code=400, detail="Asset is not active")
+        
+        # 2. Get the base prompt from the asset content
+        base_prompt = asset.content
+        
+        # 3. Construct structured JSON object for video generation API
+        directorial_instructions = {}
+        if request.camera_movement:
+            directorial_instructions["camera_movement"] = request.camera_movement
+        if request.angle:
+            directorial_instructions["angle"] = request.angle
+        if request.lighting:
+            directorial_instructions["lighting"] = request.lighting
+        if request.additional_instructions:
+            directorial_instructions["additional_instructions"] = request.additional_instructions
+        
+        structured_prompt = {
+            "base_prompt": base_prompt,
+            "directorial_instructions": directorial_instructions,
+            "duration": request.duration or 5,
+            "format": "mp4",
+            "quality": "high"
+        }
+        
+        # 4. Call video generation service
+        video_url = await gemini_service.generate_video_clip(structured_prompt)
+        
+        from datetime import datetime
+        
+        # 5. Create response
+        response = VideoClipGenerationResponse(
+            video_url=video_url,
+            base_prompt=base_prompt,
+            structured_prompt=str(structured_prompt),
+            asset_name=asset.name,
+            duration=request.duration or 5,
+            timestamp=datetime.utcnow()
+        )
+        
+        return response
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to generate video clip: {str(e)}"
         )
