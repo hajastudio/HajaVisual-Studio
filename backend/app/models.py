@@ -10,6 +10,7 @@ class EntityType(str, Enum):
     STYLE = "style"
     ENVIRONMENT = "environment"
     OBJECT = "object"
+    BRANDING_KIT = "branding_kit"
 
 
 class AssetType(str, Enum):

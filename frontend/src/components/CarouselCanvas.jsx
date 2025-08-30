@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fabric } from 'fabric'
 
-const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
+const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate, brandingStyles = null }) => {
   const canvasRef = useRef(null)
   const [canvas, setCanvas] = useState(null)
 
@@ -58,14 +58,21 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
     const cardHeight = 400
     const padding = 20
 
+    // Apply branding styles or use defaults
+    const cardBackground = brandingStyles?.backgroundColor || '#ffffff'
+    const primaryColor = brandingStyles?.primaryColor || '#3b82f6'
+    const titleColor = brandingStyles?.titleColor || '#1f2937'
+    const contentColor = brandingStyles?.contentColor || '#4b5563'
+    const fontFamily = brandingStyles?.fontFamily || 'Arial'
+
     // Create card background
     const cardRect = new fabric.Rect({
       left: x,
       top: y,
       width: cardWidth,
       height: cardHeight,
-      fill: '#ffffff',
-      stroke: '#e2e8f0',
+      fill: cardBackground,
+      stroke: brandingStyles?.secondaryColor || '#e2e8f0',
       strokeWidth: 2,
       rx: 16,
       ry: 16,
@@ -83,7 +90,7 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
       left: x + cardWidth - 40,
       top: y + 15,
       radius: 15,
-      fill: '#3b82f6',
+      fill: primaryColor,
       selectable: false
     })
 
@@ -92,7 +99,7 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
       top: y + 15,
       fontSize: 12,
       fill: '#ffffff',
-      fontFamily: 'Arial',
+      fontFamily: fontFamily,
       fontWeight: 'bold',
       textAlign: 'center',
       originX: 'center',
@@ -106,14 +113,14 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
       top: y + padding,
       width: cardWidth - (padding * 2),
       fontSize: 18,
-      fill: '#1f2937',
-      fontFamily: 'Arial',
+      fill: titleColor,
+      fontFamily: fontFamily,
       fontWeight: 'bold',
       textAlign: 'left',
       backgroundColor: 'rgba(255, 255, 255, 0.9)',
       padding: 8,
       cornerStyle: 'circle',
-      borderColor: '#3b82f6',
+      borderColor: primaryColor,
       editingBorderColor: '#ef4444',
       slideIndex: index,
       textType: 'title'
@@ -126,13 +133,13 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
       width: cardWidth - (padding * 2),
       height: cardHeight - 120,
       fontSize: 14,
-      fill: '#4b5563',
-      fontFamily: 'Arial',
+      fill: contentColor,
+      fontFamily: fontFamily,
       textAlign: 'left',
       backgroundColor: 'rgba(255, 255, 255, 0.9)',
       padding: 12,
       cornerStyle: 'circle',
-      borderColor: '#3b82f6',
+      borderColor: primaryColor,
       editingBorderColor: '#ef4444',
       slideIndex: index,
       textType: 'content'
@@ -177,7 +184,11 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
 
     // Clear existing canvas
     canvas.clear()
-    canvas.backgroundColor = '#f1f5f9'
+    
+    // Apply branding to canvas background or use default
+    const canvasBackground = brandingStyles?.backgroundColor ? 
+      `${brandingStyles.backgroundColor}20` : '#f1f5f9' // Add transparency to background color
+    canvas.backgroundColor = canvasBackground
 
     // Calculate grid layout
     const cardsPerRow = 3
@@ -207,6 +218,13 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
     }
   }, [canvas, carouselSlides])
 
+  // Regenerate cards when branding styles change
+  useEffect(() => {
+    if (canvas && carouselSlides.length > 0) {
+      generateCarouselCards()
+    }
+  }, [brandingStyles])
+
   // Function to add a blank card
   const addBlankCard = () => {
     if (!canvas || !onSlidesUpdate) return
@@ -224,7 +242,12 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
   const clearCanvas = () => {
     if (!canvas) return
     canvas.clear()
-    canvas.backgroundColor = '#f1f5f9'
+    
+    // Apply branding to canvas background when clearing
+    const canvasBackground = brandingStyles?.backgroundColor ? 
+      `${brandingStyles.backgroundColor}20` : '#f1f5f9'
+    canvas.backgroundColor = canvasBackground
+    
     canvas.renderAll()
   }
 
@@ -302,6 +325,17 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
           >
             📤 Export PNG
           </button>
+
+          {brandingStyles && (
+            <button
+              onClick={generateCarouselCards}
+              disabled={carouselSlides.length === 0}
+              className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              data-testid="button-apply-branding"
+            >
+              🎨 Apply Branding
+            </button>
+          )}
         </div>
       </div>
 
@@ -326,6 +360,11 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
       {/* Canvas Info */}
       <div className="mt-4 text-sm text-gray-600 text-center">
         Canvas Size: 1400 × 900 pixels | {carouselSlides.length} cards loaded | Use mouse to interact with elements
+        {brandingStyles && (
+          <div className="mt-2 text-xs">
+            🎨 Branding applied: {brandingStyles.fontFamily} font, {brandingStyles.primaryColor} primary color
+          </div>
+        )}
       </div>
 
       {/* Empty State */}

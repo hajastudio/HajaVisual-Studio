@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import CarouselCanvas from './CarouselCanvas'
 
@@ -9,6 +9,8 @@ const CarouselWorkspace = () => {
   const [carouselSlides, setCarouselSlides] = useState([])
   const [generatedBy, setGeneratedBy] = useState('')
   const [currentView, setCurrentView] = useState('editor') // 'editor' or 'canvas'
+  const [selectedBrandingKitId, setSelectedBrandingKitId] = useState('')
+  const [brandingStyles, setBrandingStyles] = useState(null)
 
   // Fetch agents for selection
   const { data: agents } = useQuery({
@@ -19,6 +21,92 @@ const CarouselWorkspace = () => {
       return response.json()
     }
   })
+
+  // Fetch branding kits
+  const { data: brandingKits } = useQuery({
+    queryKey: ['brandingKits'],
+    queryFn: async () => {
+      const response = await fetch('http://localhost:8000/api/entities?entity_type=branding_kit')
+      if (!response.ok) throw new Error('Failed to fetch branding kits')
+      return response.json()
+    }
+  })
+
+  // Fetch assets for selected branding kit
+  const { data: brandingKitAssets } = useQuery({
+    queryKey: ['brandingKitAssets', selectedBrandingKitId],
+    queryFn: async () => {
+      if (!selectedBrandingKitId) return []
+      const response = await fetch(`http://localhost:8000/api/assets?entity_id=${selectedBrandingKitId}`)
+      if (!response.ok) throw new Error('Failed to fetch branding kit assets')
+      return response.json()
+    },
+    enabled: !!selectedBrandingKitId
+  })
+
+  // Parse branding kit assets into styles
+  const parseBrandingStyles = (assets) => {
+    if (!assets || assets.length === 0) return null
+
+    const styles = {
+      primaryColor: '#3b82f6',
+      secondaryColor: '#64748b', 
+      backgroundColor: '#ffffff',
+      titleColor: '#1f2937',
+      contentColor: '#4b5563',
+      fontFamily: 'Arial'
+    }
+
+    assets.forEach(asset => {
+      if (asset.content) {
+        const content = asset.content.toLowerCase()
+        
+        // Parse colors (expecting format like "primary_color: #ff0000" or "background: #ffffff")
+        if (content.includes('primary') && content.includes('#')) {
+          const colorMatch = content.match(/#[0-9a-f]{6}/i)
+          if (colorMatch) styles.primaryColor = colorMatch[0]
+        }
+        
+        if (content.includes('secondary') && content.includes('#')) {
+          const colorMatch = content.match(/#[0-9a-f]{6}/i)
+          if (colorMatch) styles.secondaryColor = colorMatch[0]
+        }
+        
+        if (content.includes('background') && content.includes('#')) {
+          const colorMatch = content.match(/#[0-9a-f]{6}/i)
+          if (colorMatch) styles.backgroundColor = colorMatch[0]
+        }
+        
+        if (content.includes('title') && content.includes('#')) {
+          const colorMatch = content.match(/#[0-9a-f]{6}/i)
+          if (colorMatch) styles.titleColor = colorMatch[0]
+        }
+        
+        if (content.includes('content') && content.includes('#')) {
+          const colorMatch = content.match(/#[0-9a-f]{6}/i)
+          if (colorMatch) styles.contentColor = colorMatch[0]
+        }
+        
+        // Parse font family (expecting format like "font: Inter" or "font_family: Roboto")
+        if (content.includes('font')) {
+          const fontMatch = content.match(/font[_-]?(?:family)?:\s*([a-zA-Z\s]+)/i)
+          if (fontMatch) styles.fontFamily = fontMatch[1].trim()
+        }
+      }
+    })
+
+    return styles
+  }
+
+  // Update branding styles when assets change
+  React.useEffect(() => {
+    if (brandingKitAssets) {
+      const styles = parseBrandingStyles(brandingKitAssets)
+      setBrandingStyles(styles)
+    } else {
+      setBrandingStyles(null)
+    }
+  }, [brandingKitAssets])
 
   // Generate carousel function
   const generateCarousel = async () => {
@@ -125,6 +213,40 @@ const CarouselWorkspace = () => {
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Branding Kit Selection */}
+          <div className="mb-6">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Branding Kit
+            </label>
+            <select
+              value={selectedBrandingKitId}
+              onChange={(e) => setSelectedBrandingKitId(e.target.value)}
+              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              data-testid="select-branding-kit"
+            >
+              <option value="">No Branding Kit</option>
+              {brandingKits?.map(kit => (
+                <option key={kit.id} value={kit.id}>
+                  {kit.name}
+                </option>
+              ))}
+            </select>
+            {selectedBrandingKitId && brandingStyles && (
+              <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
+                <div className="text-gray-600 mb-1">Preview:</div>
+                <div className="flex items-center gap-2 mb-1">
+                  <div className="w-4 h-4 rounded" style={{ backgroundColor: brandingStyles.primaryColor }}></div>
+                  <span className="text-gray-700">Primary: {brandingStyles.primaryColor}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-4 h-4 rounded" style={{ backgroundColor: brandingStyles.backgroundColor }}></div>
+                  <span className="text-gray-700">Background: {brandingStyles.backgroundColor}</span>
+                </div>
+                <div className="text-gray-700 mt-1">Font: {brandingStyles.fontFamily}</div>
+              </div>
+            )}
           </div>
 
           {/* Generation Controls */}
@@ -302,6 +424,7 @@ const CarouselWorkspace = () => {
               <CarouselCanvas 
                 carouselSlides={carouselSlides} 
                 onSlidesUpdate={setCarouselSlides}
+                brandingStyles={brandingStyles}
               />
             </div>
           )}
