@@ -1,0 +1,349 @@
+import { useEffect, useRef, useState } from 'react'
+import { fabric } from 'fabric'
+
+const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate }) => {
+  const canvasRef = useRef(null)
+  const [canvas, setCanvas] = useState(null)
+
+  // Initialize Fabric.js canvas
+  useEffect(() => {
+    if (canvasRef.current) {
+      const fabricCanvas = new fabric.Canvas(canvasRef.current, {
+        width: 1400,
+        height: 900,
+        backgroundColor: '#f1f5f9'
+      })
+
+      // Enable object controls for dragging and resizing
+      fabricCanvas.on('object:added', (e) => {
+        const obj = e.target
+        obj.set({
+          cornerColor: '#3b82f6',
+          cornerSize: 12,
+          transparentCorners: false,
+          borderColor: '#3b82f6',
+          borderScaleFactor: 2
+        })
+      })
+
+      // Handle text editing and update slides data
+      fabricCanvas.on('text:changed', (e) => {
+        const textObj = e.target
+        if (textObj.slideIndex !== undefined && onSlidesUpdate) {
+          // Find which slide this text belongs to and update it
+          const updatedSlides = [...carouselSlides]
+          if (textObj.textType === 'title') {
+            updatedSlides[textObj.slideIndex].title = textObj.text
+          } else if (textObj.textType === 'content') {
+            updatedSlides[textObj.slideIndex].content = textObj.text
+          }
+          onSlidesUpdate(updatedSlides)
+        }
+      })
+
+      setCanvas(fabricCanvas)
+
+      // Cleanup function
+      return () => {
+        fabricCanvas.dispose()
+      }
+    }
+  }, [])
+
+  // Function to create a single carousel card
+  const createCarouselCard = (slide, index, x, y) => {
+    if (!canvas) return
+
+    const cardWidth = 320
+    const cardHeight = 400
+    const padding = 20
+
+    // Create card background
+    const cardRect = new fabric.Rect({
+      left: x,
+      top: y,
+      width: cardWidth,
+      height: cardHeight,
+      fill: '#ffffff',
+      stroke: '#e2e8f0',
+      strokeWidth: 2,
+      rx: 16,
+      ry: 16,
+      shadow: new fabric.Shadow({
+        color: 'rgba(0, 0, 0, 0.1)',
+        blur: 15,
+        offsetX: 0,
+        offsetY: 8
+      }),
+      selectable: false
+    })
+
+    // Create slide number badge
+    const slideNumber = new fabric.Circle({
+      left: x + cardWidth - 40,
+      top: y + 15,
+      radius: 15,
+      fill: '#3b82f6',
+      selectable: false
+    })
+
+    const slideNumberText = new fabric.Text(`${index + 1}`, {
+      left: x + cardWidth - 40,
+      top: y + 15,
+      fontSize: 12,
+      fill: '#ffffff',
+      fontFamily: 'Arial',
+      fontWeight: 'bold',
+      textAlign: 'center',
+      originX: 'center',
+      originY: 'center',
+      selectable: false
+    })
+
+    // Create title text box
+    const titleText = new fabric.Textbox(slide.title || 'Untitled', {
+      left: x + padding,
+      top: y + padding,
+      width: cardWidth - (padding * 2),
+      fontSize: 18,
+      fill: '#1f2937',
+      fontFamily: 'Arial',
+      fontWeight: 'bold',
+      textAlign: 'left',
+      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+      padding: 8,
+      cornerStyle: 'circle',
+      borderColor: '#3b82f6',
+      editingBorderColor: '#ef4444',
+      slideIndex: index,
+      textType: 'title'
+    })
+
+    // Create content text box
+    const contentText = new fabric.Textbox(slide.content || 'Add your content here...', {
+      left: x + padding,
+      top: y + 80,
+      width: cardWidth - (padding * 2),
+      height: cardHeight - 120,
+      fontSize: 14,
+      fill: '#4b5563',
+      fontFamily: 'Arial',
+      textAlign: 'left',
+      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+      padding: 12,
+      cornerStyle: 'circle',
+      borderColor: '#3b82f6',
+      editingBorderColor: '#ef4444',
+      slideIndex: index,
+      textType: 'content'
+    })
+
+    // Create card type label
+    const cardLabel = new fabric.Text('CAROUSEL SLIDE', {
+      left: x + padding,
+      top: y + cardHeight - 35,
+      fontSize: 10,
+      fill: '#9ca3af',
+      fontFamily: 'Arial',
+      fontWeight: 'bold',
+      selectable: false
+    })
+
+    // Group all card elements together
+    const cardGroup = new fabric.Group([
+      cardRect, 
+      slideNumber, 
+      slideNumberText, 
+      titleText, 
+      contentText, 
+      cardLabel
+    ], {
+      left: x,
+      top: y,
+      selectable: true,
+      hasControls: true,
+      lockScalingX: true,
+      lockScalingY: true,
+      cornerSize: 0 // Hide resize handles to prevent scaling
+    })
+
+    canvas.add(cardGroup)
+    return cardGroup
+  }
+
+  // Function to generate all carousel cards automatically
+  const generateCarouselCards = () => {
+    if (!canvas || !carouselSlides.length) return
+
+    // Clear existing canvas
+    canvas.clear()
+    canvas.backgroundColor = '#f1f5f9'
+
+    // Calculate grid layout
+    const cardsPerRow = 3
+    const cardSpacing = 40
+    const cardWidth = 320
+    const cardHeight = 400
+    const startX = 50
+    const startY = 50
+
+    carouselSlides.forEach((slide, index) => {
+      const row = Math.floor(index / cardsPerRow)
+      const col = index % cardsPerRow
+      
+      const x = startX + (col * (cardWidth + cardSpacing))
+      const y = startY + (row * (cardHeight + cardSpacing))
+      
+      createCarouselCard(slide, index, x, y)
+    })
+
+    canvas.renderAll()
+  }
+
+  // Automatically generate cards when slides change
+  useEffect(() => {
+    if (canvas && carouselSlides.length > 0) {
+      generateCarouselCards()
+    }
+  }, [canvas, carouselSlides])
+
+  // Function to add a blank card
+  const addBlankCard = () => {
+    if (!canvas || !onSlidesUpdate) return
+
+    const newSlide = {
+      title: 'New Slide Title',
+      content: 'Add your content here...'
+    }
+
+    const updatedSlides = [...carouselSlides, newSlide]
+    onSlidesUpdate(updatedSlides)
+  }
+
+  // Function to clear all cards
+  const clearCanvas = () => {
+    if (!canvas) return
+    canvas.clear()
+    canvas.backgroundColor = '#f1f5f9'
+    canvas.renderAll()
+  }
+
+  // Function to delete selected object
+  const deleteSelected = () => {
+    if (!canvas) return
+    const activeObject = canvas.getActiveObject()
+    if (activeObject) {
+      canvas.remove(activeObject)
+      canvas.renderAll()
+    }
+  }
+
+  // Function to export canvas as image
+  const exportCanvas = () => {
+    if (!canvas) return
+    
+    const dataURL = canvas.toDataURL({
+      format: 'png',
+      quality: 1,
+      multiplier: 2
+    })
+    
+    // Create download link
+    const link = document.createElement('a')
+    link.download = 'carousel-design.png'
+    link.href = dataURL
+    link.click()
+  }
+
+  return (
+    <div className="w-full">
+      {/* Control Panel */}
+      <div className="mb-6 p-4 bg-white rounded-lg shadow-sm border border-gray-200">
+        <h3 className="text-lg font-semibold mb-4 text-gray-700">Canvas Tools</h3>
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={generateCarouselCards}
+            disabled={carouselSlides.length === 0}
+            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            data-testid="button-generate-cards"
+          >
+            🎨 Generate Cards
+          </button>
+          
+          <button
+            onClick={addBlankCard}
+            className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
+            data-testid="button-add-blank-card"
+          >
+            ➕ Add Blank Card
+          </button>
+          
+          <button
+            onClick={deleteSelected}
+            className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
+            data-testid="button-delete-selected"
+          >
+            🗑️ Delete Selected
+          </button>
+          
+          <button
+            onClick={clearCanvas}
+            className="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
+            data-testid="button-clear-canvas"
+          >
+            🧹 Clear Canvas
+          </button>
+
+          <button
+            onClick={exportCanvas}
+            disabled={carouselSlides.length === 0}
+            className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            data-testid="button-export-canvas"
+          >
+            📤 Export PNG
+          </button>
+        </div>
+      </div>
+
+      {/* Instructions */}
+      <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+        <p className="text-blue-800 text-sm">
+          <strong>Instructions:</strong> Cards are automatically generated from your carousel data. 
+          Click on title or content areas to edit text. Drag cards to rearrange them. 
+          Double-click text boxes to edit content directly.
+        </p>
+      </div>
+
+      {/* Canvas Container */}
+      <div className="border border-gray-300 rounded-lg overflow-hidden shadow-lg bg-white">
+        <canvas
+          ref={canvasRef}
+          data-testid="carousel-canvas"
+          className="block"
+        />
+      </div>
+
+      {/* Canvas Info */}
+      <div className="mt-4 text-sm text-gray-600 text-center">
+        Canvas Size: 1400 × 900 pixels | {carouselSlides.length} cards loaded | Use mouse to interact with elements
+      </div>
+
+      {/* Empty State */}
+      {carouselSlides.length === 0 && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="text-center max-w-md">
+            <div className="text-6xl mb-4 opacity-30">🎨</div>
+            <h3 className="text-xl font-semibold text-gray-600 mb-2">
+              Generate Carousel First
+            </h3>
+            <p className="text-gray-500">
+              Create carousel content using the sidebar controls, then cards will automatically appear here.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default CarouselCanvas
