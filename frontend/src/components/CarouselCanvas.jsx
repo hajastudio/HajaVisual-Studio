@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { fabric } from 'fabric'
 
-const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate, brandingStyles = null }) => {
+const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandingStyles = null }, ref) => {
   const canvasRef = useRef(null)
   const [canvas, setCanvas] = useState(null)
+
+  // Expose functions to parent component
+  useImperativeHandle(ref, () => ({
+    exportIndividualCards: exportIndividualCards
+  }))
 
   // Initialize Fabric.js canvas
   useEffect(() => {
@@ -278,6 +283,149 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate, brandingStyles = 
     link.click()
   }
 
+  // Function to export each card as individual PNG files
+  const exportIndividualCards = async () => {
+    if (!canvas || !carouselSlides.length) return
+
+    const cardWidth = 320
+    const cardHeight = 400
+    const highResMultiplier = 3 // 3x resolution for high quality
+
+    for (let index = 0; index < carouselSlides.length; index++) {
+      const slide = carouselSlides[index]
+      
+      // Create temporary high-resolution canvas for this card
+      const tempCanvas = new fabric.Canvas(null, {
+        width: cardWidth * highResMultiplier,
+        height: cardHeight * highResMultiplier,
+        backgroundColor: '#f1f5f9'
+      })
+
+      // Apply branding styles or use defaults
+      const cardBackground = brandingStyles?.backgroundColor || '#ffffff'
+      const primaryColor = brandingStyles?.primaryColor || '#3b82f6'
+      const titleColor = brandingStyles?.titleColor || '#1f2937'
+      const contentColor = brandingStyles?.contentColor || '#4b5563'
+      const fontFamily = brandingStyles?.fontFamily || 'Arial'
+      const padding = 20 * highResMultiplier
+
+      // Create card background
+      const cardRect = new fabric.Rect({
+        left: 0,
+        top: 0,
+        width: cardWidth * highResMultiplier,
+        height: cardHeight * highResMultiplier,
+        fill: cardBackground,
+        stroke: brandingStyles?.secondaryColor || '#e2e8f0',
+        strokeWidth: 2 * highResMultiplier,
+        rx: 16 * highResMultiplier,
+        ry: 16 * highResMultiplier,
+        shadow: new fabric.Shadow({
+          color: 'rgba(0, 0, 0, 0.1)',
+          blur: 15 * highResMultiplier,
+          offsetX: 0,
+          offsetY: 8 * highResMultiplier
+        }),
+        selectable: false
+      })
+
+      // Create slide number badge
+      const slideNumber = new fabric.Circle({
+        left: (cardWidth - 40) * highResMultiplier,
+        top: 15 * highResMultiplier,
+        radius: 15 * highResMultiplier,
+        fill: primaryColor,
+        selectable: false
+      })
+
+      const slideNumberText = new fabric.Text(`${index + 1}`, {
+        left: (cardWidth - 40) * highResMultiplier,
+        top: 15 * highResMultiplier,
+        fontSize: 12 * highResMultiplier,
+        fill: '#ffffff',
+        fontFamily: fontFamily,
+        fontWeight: 'bold',
+        textAlign: 'center',
+        originX: 'center',
+        originY: 'center',
+        selectable: false
+      })
+
+      // Create title text
+      const titleText = new fabric.Textbox(slide.title || 'Untitled', {
+        left: padding,
+        top: padding,
+        width: (cardWidth - (40)) * highResMultiplier,
+        fontSize: 18 * highResMultiplier,
+        fill: titleColor,
+        fontFamily: fontFamily,
+        fontWeight: 'bold',
+        textAlign: 'left',
+        selectable: false
+      })
+
+      // Create content text
+      const contentText = new fabric.Textbox(slide.content || 'Add your content here...', {
+        left: padding,
+        top: 80 * highResMultiplier,
+        width: (cardWidth - (40)) * highResMultiplier,
+        height: (cardHeight - 120) * highResMultiplier,
+        fontSize: 14 * highResMultiplier,
+        fill: contentColor,
+        fontFamily: fontFamily,
+        textAlign: 'left',
+        selectable: false
+      })
+
+      // Create card type label
+      const cardLabel = new fabric.Text('CAROUSEL SLIDE', {
+        left: padding,
+        top: (cardHeight - 35) * highResMultiplier,
+        fontSize: 10 * highResMultiplier,
+        fill: '#9ca3af',
+        fontFamily: fontFamily,
+        fontWeight: 'bold',
+        selectable: false
+      })
+
+      // Add all elements to temporary canvas
+      tempCanvas.add(cardRect)
+      tempCanvas.add(slideNumber)
+      tempCanvas.add(slideNumberText)
+      tempCanvas.add(titleText)
+      tempCanvas.add(contentText)
+      tempCanvas.add(cardLabel)
+
+      // Render and export
+      await new Promise(resolve => {
+        tempCanvas.renderAll()
+        
+        // Wait a bit for rendering to complete
+        setTimeout(() => {
+          const dataURL = tempCanvas.toDataURL({
+            format: 'png',
+            quality: 1,
+            multiplier: 1 // Already high res from canvas size
+          })
+          
+          // Create download link
+          const link = document.createElement('a')
+          const slideTitle = slide.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()
+          link.download = `carousel_slide_${index + 1}_${slideTitle}.png`
+          link.href = dataURL
+          link.click()
+          
+          // Clean up
+          tempCanvas.dispose()
+          resolve()
+        }, 100)
+      })
+
+      // Small delay between downloads to prevent browser blocking
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+  }
+
   return (
     <div className="w-full">
       {/* Control Panel */}
@@ -383,6 +531,8 @@ const CarouselCanvas = ({ carouselSlides = [], onSlidesUpdate, brandingStyles = 
       )}
     </div>
   )
-}
+})
+
+CarouselCanvas.displayName = 'CarouselCanvas'
 
 export default CarouselCanvas

@@ -11,6 +11,8 @@ const CarouselWorkspace = () => {
   const [currentView, setCurrentView] = useState('editor') // 'editor' or 'canvas'
   const [selectedBrandingKitId, setSelectedBrandingKitId] = useState('')
   const [brandingStyles, setBrandingStyles] = useState(null)
+  const [isExporting, setIsExporting] = useState(false)
+  const [canvasRef, setCanvasRef] = useState(null)
 
   // Fetch agents for selection
   const { data: agents } = useQuery({
@@ -168,6 +170,22 @@ const CarouselWorkspace = () => {
     setCarouselSlides(updatedSlides)
   }
 
+  // Export all carousel cards as individual PNG files
+  const exportCarouselCards = async () => {
+    if (!canvasRef || !carouselSlides.length) return
+
+    setIsExporting(true)
+    try {
+      // Call the canvas export function
+      await canvasRef.exportIndividualCards()
+    } catch (error) {
+      console.error('Error exporting carousel cards:', error)
+      alert('Failed to export carousel cards: ' + error.message)
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* Sidebar */}
@@ -277,6 +295,17 @@ const CarouselWorkspace = () => {
                 data-testid="button-add-slide"
               >
                 ➕ Add Slide
+              </button>
+            )}
+
+            {carouselSlides.length > 0 && (
+              <button
+                onClick={exportCarouselCards}
+                disabled={isExporting}
+                className="w-full py-2 px-4 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                data-testid="button-export-carousel"
+              >
+                {isExporting ? '📤 Exporting...' : '📤 Export Carousel'}
               </button>
             )}
           </div>
@@ -422,6 +451,7 @@ const CarouselWorkspace = () => {
           {currentView === 'canvas' && (
             <div className="p-6">
               <CarouselCanvas 
+                ref={setCanvasRef}
                 carouselSlides={carouselSlides} 
                 onSlidesUpdate={setCarouselSlides}
                 brandingStyles={brandingStyles}
