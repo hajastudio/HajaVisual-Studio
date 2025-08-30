@@ -37,6 +37,9 @@ app = FastAPI(
     description="API for managing creative entities, phases, and assets"
 )
 
+# Global variable to store the frontend path
+_frontend_dist_path = None
+
 # Create database tables on startup
 @app.on_event("startup")
 def on_startup():
@@ -54,20 +57,68 @@ app.add_middleware(
 # Lazy load static files mounting
 @app.on_event("startup")
 async def setup_static_files():
+    global _frontend_dist_path
+    
     uploads_dir = Path("uploads")
     uploads_dir.mkdir(exist_ok=True)
     app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
     
-    # Mount React build static files
-    frontend_dist = Path("../frontend/dist")
-    if frontend_dist.exists():
-        app.mount("/static", StaticFiles(directory="../frontend/dist/assets"), name="static")
+    # Mount React build static files - use absolute path resolution
+    # Try multiple possible locations for frontend dist
+    current_file = Path(__file__).resolve()
+    possible_paths = [
+        current_file.parent.parent.parent / "frontend" / "dist",  # From backend/app/api.py
+        Path("frontend/dist").resolve(),  # From project root
+        Path("../frontend/dist").resolve(),  # Relative from backend/
+        Path("./dist").resolve(),  # If dist is in same directory
+    ]
+    
+    frontend_dist = None
+    frontend_assets = None
+    
+    for path in possible_paths:
+        if path.exists() and (path / "index.html").exists():
+            frontend_dist = path
+            frontend_assets = path / "assets"
+            break
+    
+    if frontend_dist:
+        _frontend_dist_path = frontend_dist  # Store globally for SPA serving
+        
+        if frontend_assets.exists():
+            app.mount("/static", StaticFiles(directory=str(frontend_assets)), name="static")
+            print(f"✅ Frontend static files mounted from: {frontend_assets}")
+        
+        print(f"✅ Frontend dist path found: {frontend_dist}")
+    else:
+        print(f"⚠️ Frontend dist directory not found. Searched paths: {[str(p) for p in possible_paths]}")
+
 
 # Serve React app for root and SPA routes
 @app.get("/", include_in_schema=False)
 async def serve_spa():
     """Serve the React SPA index.html"""
-    return FileResponse("../frontend/dist/index.html")
+    global _frontend_dist_path
+    
+    if _frontend_dist_path is None:
+        # Find the frontend dist directory
+        current_file = Path(__file__).resolve()
+        possible_paths = [
+            current_file.parent.parent.parent / "frontend" / "dist",  # From backend/app/api.py
+            Path("frontend/dist").resolve(),  # From project root
+            Path("../frontend/dist").resolve(),  # Relative from backend/
+            Path("./dist").resolve(),  # If dist is in same directory
+        ]
+        
+        for path in possible_paths:
+            if path.exists() and (path / "index.html").exists():
+                _frontend_dist_path = path
+                break
+    
+    if _frontend_dist_path and (_frontend_dist_path / "index.html").exists():
+        return FileResponse(str(_frontend_dist_path / "index.html"))
+    else:
+        raise HTTPException(status_code=404, detail="Frontend build files not found")
 
 # API root endpoint (for API documentation)
 @app.get("/api", tags=["root"])
@@ -1327,9 +1378,29 @@ async def inpaint_image(
 @app.get("/{path:path}", include_in_schema=False)
 async def serve_spa_catchall(path: str):
     """Catch-all route to serve React SPA for client-side routing"""
+    global _frontend_dist_path
+    
     # Avoid serving API routes through this handler
     if path.startswith("api/"):
         raise HTTPException(status_code=404, detail="API endpoint not found")
     
-    # Serve React app for all other routes
-    return FileResponse("../frontend/dist/index.html")
+    # Use the same robust path resolution as the root route
+    if _frontend_dist_path is None:
+        # Find the frontend dist directory
+        current_file = Path(__file__).resolve()
+        possible_paths = [
+            current_file.parent.parent.parent / "frontend" / "dist",  # From backend/app/api.py
+            Path("frontend/dist").resolve(),  # From project root
+            Path("../frontend/dist").resolve(),  # Relative from backend/
+            Path("./dist").resolve(),  # If dist is in same directory
+        ]
+        
+        for path_option in possible_paths:
+            if path_option.exists() and (path_option / "index.html").exists():
+                _frontend_dist_path = path_option
+                break
+    
+    if _frontend_dist_path and (_frontend_dist_path / "index.html").exists():
+        return FileResponse(str(_frontend_dist_path / "index.html"))
+    else:
+        raise HTTPException(status_code=404, detail="Frontend build files not found")
