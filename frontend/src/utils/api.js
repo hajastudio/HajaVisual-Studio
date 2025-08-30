@@ -1,44 +1,42 @@
+// API utility to handle different environments
+export const getApiBaseUrl = () => {
+  if (typeof window === 'undefined') {
+    return 'http://localhost:8000'
+  }
+  
+  if (window.location.hostname === 'localhost') {
+    return 'http://localhost:8000'
+  }
+  
+  // For Replit environment - same domain, just different endpoint
+  const protocol = window.location.protocol
+  const hostname = window.location.hostname
+  
+  return `${protocol}//${hostname}`
+}
 
-<old_str>
-// API utility to handle different environments
-export const getApiBaseUrl = () => {
-  if (typeof window === 'undefined') {
-    return 'http://localhost:8000'
+// Default fetch wrapper
+export const apiRequest = async (endpoint, options = {}) => {
+  const baseUrl = getApiBaseUrl()
+  const url = endpoint.startsWith('/') ? `${baseUrl}${endpoint}` : `${baseUrl}/${endpoint}`
+  
+  const config = {
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+    ...options,
   }
   
-  if (window.location.hostname === 'localhost') {
-    return 'http://localhost:8000'
+  if (config.body && typeof config.body === 'object') {
+    config.body = JSON.stringify(config.body)
   }
   
-  // For Replit environment
-  const hostname = window.location.hostname
-  const protocol = window.location.protocol
+  const response = await fetch(url, config)
   
-  // Replace frontend port with backend port
-  const backendHostname = hostname.replace('5173', '8000')
+  if (!response.ok) {
+    throw new Error(`API Error: ${response.status}`)
+  }
   
-  return `${protocol}//${backendHostname}`
+  return response.json()
 }
-</old_str>
-<new_str>
-// API utility to handle different environments
-export const getApiBaseUrl = () => {
-  if (typeof window === 'undefined') {
-    return 'http://localhost:8000'
-  }
-  
-  if (window.location.hostname === 'localhost') {
-    return 'http://localhost:8000'
-  }
-  
-  // For Replit environment - get the base hostname and use port 8000
-  const hostname = window.location.hostname
-  const protocol = window.location.protocol
-  
-  // Extract the base replit hostname (remove port info)
-  const baseHostname = hostname.split('-')[0] + '-' + hostname.split('-')[1] + '-' + hostname.split('-')[2] + '-00-1hufwwrykkxx0.riker.replit.dev'
-  const backendHostname = baseHostname.replace('.replit.dev', '-8000.replit.dev')
-  
-  return `${protocol}//${backendHostname}`
-}
-</new_str>
