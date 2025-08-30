@@ -18,6 +18,7 @@ class AssetType(str, Enum):
     REFERENCE_IMAGE = "reference_image"
     CONCEPT_ART = "concept_art"
     FINAL_ASSET = "final_asset"
+    IMAGE = "image"
 
 
 # Base classes for common fields

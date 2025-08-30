@@ -1,7 +1,11 @@
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 from typing import List
+import os
+import uuid
+import shutil
+from pathlib import Path
 
 from .database import create_db_and_tables, get_session
 from .models import (
@@ -315,6 +319,77 @@ async def delete_asset(asset_id: int, session: Session = Depends(get_session)):
     session.add(asset)
     session.commit()
     return {"message": "Asset deleted successfully"}
+
+
+@app.post("/api/assets/upload", response_model=AssetRead, tags=["assets"])
+async def upload_asset(
+    file: UploadFile = File(...),
+    entity_id: int = Form(...),
+    phase_id: int = Form(None),
+    name: str = Form(...),
+    session: Session = Depends(get_session)
+):
+    """Upload an image file and create an asset record"""
+    
+    # Validate file type
+    allowed_extensions = {".png", ".jpg", ".jpeg", ".svg"}
+    file_extension = Path(file.filename).suffix.lower()
+    
+    if file_extension not in allowed_extensions:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"File type not allowed. Supported types: {', '.join(allowed_extensions)}"
+        )
+    
+    # Verify entity exists
+    entity = session.get(Entity, entity_id)
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    # Verify phase exists if provided
+    if phase_id:
+        phase = session.get(Phase, phase_id)
+        if not phase:
+            raise HTTPException(status_code=404, detail="Phase not found")
+        if phase.entity_id != entity_id:
+            raise HTTPException(status_code=400, detail="Phase does not belong to the specified entity")
+    
+    # Create uploads directory if it doesn't exist
+    upload_dir = Path("uploads")
+    upload_dir.mkdir(exist_ok=True)
+    
+    # Generate unique filename
+    unique_filename = f"{uuid.uuid4()}{file_extension}"
+    file_path = upload_dir / unique_filename
+    
+    try:
+        # Save file to disk
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        
+        # Create asset record in database
+        asset_data = AssetCreate(
+            name=name,
+            asset_type=AssetType.IMAGE,
+            content=f"Uploaded image: {file.filename}",
+            file_path=str(file_path),
+            entity_id=entity_id,
+            phase_id=phase_id,
+            asset_metadata=f'{{"original_filename": "{file.filename}", "file_size": {file.size}, "content_type": "{file.content_type}"}}'
+        )
+        
+        db_asset = Asset.model_validate(asset_data)
+        session.add(db_asset)
+        session.commit()
+        session.refresh(db_asset)
+        
+        return db_asset
+        
+    except Exception as e:
+        # Clean up file if database operation fails
+        if file_path.exists():
+            file_path.unlink()
+        raise HTTPException(status_code=500, detail=f"Failed to upload file: {str(e)}")
 
 
 # ===============================
