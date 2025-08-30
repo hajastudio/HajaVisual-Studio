@@ -6,15 +6,6 @@ export default defineConfig({
   plugins: [react()],
   server: {
     host: '0.0.0.0',
-    port: 5173,
-    strictPort: false,
-    hmr: {
-      port: 5173,
-      host: 'localhost'
-    }
-  },
-  preview: {
-    host: '0.0.0.0',
     port: 5173
   }
 })

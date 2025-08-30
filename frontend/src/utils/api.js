@@ -1,4 +1,5 @@
 
+<old_str>
 // API utility to handle different environments
 export const getApiBaseUrl = () => {
   if (typeof window === 'undefined') {
@@ -18,30 +19,26 @@ export const getApiBaseUrl = () => {
   
   return `${protocol}//${backendHostname}`
 }
-
-export const apiCall = async (endpoint, options = {}) => {
-  const baseUrl = getApiBaseUrl()
-  const url = `${baseUrl}${endpoint}`
-  
-  const defaultOptions = {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers
-    }
+</old_str>
+<new_str>
+// API utility to handle different environments
+export const getApiBaseUrl = () => {
+  if (typeof window === 'undefined') {
+    return 'http://localhost:8000'
   }
   
-  const finalOptions = { ...defaultOptions, ...options }
-  
-  try {
-    const response = await fetch(url, finalOptions)
-    
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`)
-    }
-    
-    return await response.json()
-  } catch (error) {
-    console.error(`API call failed for ${endpoint}:`, error)
-    throw error
+  if (window.location.hostname === 'localhost') {
+    return 'http://localhost:8000'
   }
+  
+  // For Replit environment - get the base hostname and use port 8000
+  const hostname = window.location.hostname
+  const protocol = window.location.protocol
+  
+  // Extract the base replit hostname (remove port info)
+  const baseHostname = hostname.split('-')[0] + '-' + hostname.split('-')[1] + '-' + hostname.split('-')[2] + '-00-1hufwwrykkxx0.riker.replit.dev'
+  const backendHostname = baseHostname.replace('.replit.dev', '-8000.replit.dev')
+  
+  return `${protocol}//${backendHostname}`
 }
+</new_str>
