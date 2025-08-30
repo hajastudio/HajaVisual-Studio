@@ -11,6 +11,7 @@ from .models import (
     AssetCreate, AssetRead,
     AgentCreate, AgentRead,
     ScriptGenerationRequest, ScriptGenerationResponse,
+    SceneGenerationRequest, SceneGenerationResponse,
     EntityType, AssetType
 )
 from .gemini_service import gemini_service
@@ -425,4 +426,109 @@ async def generate_roteiro(
         raise HTTPException(
             status_code=500, 
             detail=f"Failed to generate script: {str(e)}"
+        )
+
+
+@app.post("/api/generate/scene", response_model=SceneGenerationResponse, tags=["generation"])
+async def generate_scene(
+    request: SceneGenerationRequest,
+    session: Session = Depends(get_session)
+):
+    """Generate a scene description by combining assets from entity, phase, scenario, and style"""
+    
+    # Fetch all required entities from database
+    entity = session.get(Entity, request.entity_id)
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entity not found")
+    
+    phase = session.get(Phase, request.phase_id)
+    if not phase:
+        raise HTTPException(status_code=404, detail="Phase not found")
+    
+    scenario_entity = session.get(Entity, request.scenario_entity_id)
+    if not scenario_entity:
+        raise HTTPException(status_code=404, detail="Scenario entity not found")
+    
+    style_entity = session.get(Entity, request.style_entity_id)
+    if not style_entity:
+        raise HTTPException(status_code=404, detail="Style entity not found")
+    
+    # Collect all assets for each component
+    asset_query = select(Asset).where(Asset.is_active == True)
+    
+    # Get assets for the main entity
+    entity_assets = session.exec(
+        asset_query.where(Asset.entity_id == request.entity_id)
+    ).all()
+    
+    # Get assets for the specific phase
+    phase_assets = session.exec(
+        asset_query.where(Asset.phase_id == request.phase_id)
+    ).all()
+    
+    # Get assets for the scenario entity
+    scenario_assets = session.exec(
+        asset_query.where(Asset.entity_id == request.scenario_entity_id)
+    ).all()
+    
+    # Get assets for the style entity
+    style_assets = session.exec(
+        asset_query.where(Asset.entity_id == request.style_entity_id)
+    ).all()
+    
+    # Combine all prompts into sections
+    prompt_sections = []
+    
+    if entity_assets:
+        entity_prompts = [asset.content for asset in entity_assets]
+        prompt_sections.append(f"CHARACTER ({entity.name}): {' | '.join(entity_prompts)}")
+    
+    if phase_assets:
+        phase_prompts = [asset.content for asset in phase_assets]
+        prompt_sections.append(f"PHASE ({phase.name}): {' | '.join(phase_prompts)}")
+    
+    if scenario_assets:
+        scenario_prompts = [asset.content for asset in scenario_assets]
+        prompt_sections.append(f"SCENARIO ({scenario_entity.name}): {' | '.join(scenario_prompts)}")
+    
+    if style_assets:
+        style_prompts = [asset.content for asset in style_assets]
+        prompt_sections.append(f"STYLE ({style_entity.name}): {' | '.join(style_prompts)}")
+    
+    # Create combined prompt
+    combined_prompt = "\n\n".join(prompt_sections)
+    
+    if not combined_prompt.strip():
+        raise HTTPException(
+            status_code=400, 
+            detail="No assets found for the specified entities. Please add assets with prompts first."
+        )
+    
+    try:
+        # Generate scene description using Gemini
+        scene_description = gemini_service.generate_scene_description(
+            combined_prompt=combined_prompt,
+            model_name="gemini-2.5-flash",
+            temperature=0.7,
+            max_tokens=1500
+        )
+        
+        from datetime import datetime
+        
+        response = SceneGenerationResponse(
+            combined_prompt=combined_prompt,
+            generated_description=scene_description,
+            entity_name=entity.name,
+            phase_name=phase.name,
+            scenario_name=scenario_entity.name,
+            style_name=style_entity.name,
+            timestamp=datetime.utcnow()
+        )
+        
+        return response
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to generate scene: {str(e)}"
         )

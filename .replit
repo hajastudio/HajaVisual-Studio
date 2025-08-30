@@ -1,4 +1,4 @@
-modules = ["python-3.11", "nodejs-20", "postgresql-16"]
+modules = ["python-3.11", "nodejs-20", "postgresql-16", "python3"]
 
 [nix]
 channel = "stable-25_05"
@@ -9,4 +9,4 @@ localPort = 8000
 externalPort = 80
 
 [agent]
-integrations = ["javascript_database==1.0.0", "javascript_gemini==1.0.0"]
+integrations = ["javascript_gemini==1.0.0", "javascript_database==1.0.0"]

@@ -184,3 +184,21 @@ class ScriptGenerationResponse(SQLModel):
     script: str
     agent_name: str
     timestamp: datetime
+
+
+# Scene generation models
+class SceneGenerationRequest(SQLModel):
+    entity_id: int = Field(description="ID of the main entity (e.g., character)")
+    phase_id: int = Field(description="ID of the phase (e.g., young version)")
+    scenario_entity_id: int = Field(description="ID of the scenario/environment entity")
+    style_entity_id: int = Field(description="ID of the style entity")
+
+
+class SceneGenerationResponse(SQLModel):
+    combined_prompt: str = Field(description="The combined prompt from all assets")
+    generated_description: str = Field(description="AI-generated scene description")
+    entity_name: str = Field(description="Name of the main entity")
+    phase_name: str = Field(description="Name of the phase")
+    scenario_name: str = Field(description="Name of the scenario")
+    style_name: str = Field(description="Name of the style")
+    timestamp: datetime = Field(description="When the scene was generated")

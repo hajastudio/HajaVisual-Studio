@@ -3,6 +3,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.messages import HumanMessage, SystemMessage
 import os
+import base64
+import requests
 from typing import Optional
 from datetime import datetime
 
@@ -104,6 +106,55 @@ Roteiro:""")
             
         except Exception as e:
             raise Exception(f"Failed to generate script: {str(e)}")
+    
+    def create_scene_prompt_template(self) -> ChatPromptTemplate:
+        """Create a prompt template for scene description generation"""
+        template = ChatPromptTemplate.from_messages([
+            ("system", "You are a professional creative director and visual artist. Create detailed, vivid scene descriptions that can be used for image generation or storyboarding."),
+            ("human", """Based on the following combined creative elements, generate a detailed scene description:
+
+Combined Prompt Elements:
+{combined_prompt}
+
+Instructions:
+- Create a detailed visual scene description
+- Include lighting, composition, mood, and atmosphere
+- Describe character poses, expressions, and positioning
+- Include environmental details and background elements
+- Make it suitable for image generation or visual storyboarding
+- Keep the description cohesive and professional
+
+Scene Description:""")
+        ])
+        return template
+    
+    def generate_scene_description(
+        self,
+        combined_prompt: str,
+        model_name: str = "gemini-2.5-flash",
+        temperature: float = 0.7,
+        max_tokens: Optional[int] = None
+    ) -> str:
+        """Generate a scene description using the combined prompt"""
+        try:
+            # Create the LLM
+            llm = self.create_llm(model_name, temperature, max_tokens)
+            
+            # Create the scene prompt template
+            prompt_template = self.create_scene_prompt_template()
+            
+            # Create the chain
+            chain = prompt_template | llm | StrOutputParser()
+            
+            # Generate the response
+            response = chain.invoke({
+                "combined_prompt": combined_prompt
+            })
+            
+            return response.strip()
+            
+        except Exception as e:
+            raise Exception(f"Failed to generate scene description: {str(e)}")
 
 
 # Global service instance
