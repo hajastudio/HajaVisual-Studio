@@ -55,6 +55,58 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
     }
   }, [])
 
+  // Function to add image to canvas
+  const addImageToCanvas = (imageUrl, x = 100, y = 100) => {
+    if (!canvas) return
+
+    fabric.Image.fromURL(imageUrl, (img) => {
+      // Scale image to fit nicely in the canvas
+      const maxWidth = 200
+      const maxHeight = 200
+      const scale = Math.min(maxWidth / img.width, maxHeight / img.height)
+      
+      img.set({
+        left: x,
+        top: y,
+        scaleX: scale,
+        scaleY: scale,
+        crossOrigin: 'anonymous'
+      })
+
+      canvas.add(img)
+      canvas.setActiveObject(img)
+      canvas.renderAll()
+    }, { crossOrigin: 'anonymous' })
+  }
+
+  // Handle drag and drop events
+  const handleDragOver = (e) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }
+
+  const handleDrop = (e) => {
+    e.preventDefault()
+    
+    try {
+      const data = JSON.parse(e.dataTransfer.getData('application/json'))
+      
+      if (data.type === 'image' && data.asset) {
+        // Get drop position relative to canvas
+        const canvasElement = canvasRef.current
+        const rect = canvasElement.getBoundingClientRect()
+        const x = e.clientX - rect.left
+        const y = e.clientY - rect.top
+        
+        // Add image to canvas at drop position
+        const imageUrl = `http://localhost:8000/${data.asset.file_path}`
+        addImageToCanvas(imageUrl, x, y)
+      }
+    } catch (error) {
+      console.error('Error handling dropped image:', error)
+    }
+  }
+
   // Function to create a single carousel card
   const createCarouselCard = (slide, index, x, y) => {
     if (!canvas) return
@@ -492,12 +544,18 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
         <p className="text-blue-800 text-sm">
           <strong>Instructions:</strong> Cards are automatically generated from your carousel data. 
           Click on title or content areas to edit text. Drag cards to rearrange them. 
-          Double-click text boxes to edit content directly.
+          Double-click text boxes to edit content directly. 
+          <strong>Drag images from the Assets tab</strong> directly onto the canvas to add them to your design.
         </p>
       </div>
 
       {/* Canvas Container */}
-      <div className="border border-gray-300 rounded-lg overflow-hidden shadow-lg bg-white">
+      <div 
+        className="border border-gray-300 rounded-lg overflow-hidden shadow-lg bg-white"
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+        data-testid="canvas-container"
+      >
         <canvas
           ref={canvasRef}
           data-testid="carousel-canvas"

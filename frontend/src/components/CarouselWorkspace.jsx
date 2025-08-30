@@ -13,6 +13,7 @@ const CarouselWorkspace = () => {
   const [brandingStyles, setBrandingStyles] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
   const [canvasRef, setCanvasRef] = useState(null)
+  const [sidebarTab, setSidebarTab] = useState('generator') // 'generator' or 'assets'
 
   // Fetch agents for selection
   const { data: agents } = useQuery({
@@ -30,6 +31,16 @@ const CarouselWorkspace = () => {
     queryFn: async () => {
       const response = await fetch('http://localhost:8000/api/entities?entity_type=branding_kit')
       if (!response.ok) throw new Error('Failed to fetch branding kits')
+      return response.json()
+    }
+  })
+
+  // Fetch image assets
+  const { data: imageAssets } = useQuery({
+    queryKey: ['imageAssets'],
+    queryFn: async () => {
+      const response = await fetch('http://localhost:8000/api/assets?asset_type=image')
+      if (!response.ok) throw new Error('Failed to fetch image assets')
       return response.json()
     }
   })
@@ -195,130 +206,224 @@ const CarouselWorkspace = () => {
           <p className="text-sm text-gray-600 mt-1">Create engaging social media carousels</p>
         </div>
 
-        <div className="flex-1 p-6 overflow-y-auto">
-          {/* Idea Input */}
-          <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Your Idea
-            </label>
-            <textarea
-              value={idea}
-              onChange={(e) => setIdea(e.target.value)}
-              placeholder="Describe your carousel idea... (e.g., 'Tips for starting an online business', 'Benefits of morning meditation', etc.)"
-              className="w-full h-32 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
-              data-testid="textarea-idea"
-            />
-            <div className="text-xs text-gray-500 mt-1">
-              {idea.length}/500 characters
-            </div>
-          </div>
-
-          {/* Agent Selection */}
-          <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              AI Agent
-            </label>
-            <select
-              value={selectedAgentId}
-              onChange={(e) => setSelectedAgentId(e.target.value)}
-              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              data-testid="select-agent"
-            >
-              <option value="">Select an AI Agent</option>
-              {agents?.map(agent => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.name} {agent.specialty && `- ${agent.specialty}`}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Branding Kit Selection */}
-          <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Branding Kit
-            </label>
-            <select
-              value={selectedBrandingKitId}
-              onChange={(e) => setSelectedBrandingKitId(e.target.value)}
-              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              data-testid="select-branding-kit"
-            >
-              <option value="">No Branding Kit</option>
-              {brandingKits?.map(kit => (
-                <option key={kit.id} value={kit.id}>
-                  {kit.name}
-                </option>
-              ))}
-            </select>
-            {selectedBrandingKitId && brandingStyles && (
-              <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
-                <div className="text-gray-600 mb-1">Preview:</div>
-                <div className="flex items-center gap-2 mb-1">
-                  <div className="w-4 h-4 rounded" style={{ backgroundColor: brandingStyles.primaryColor }}></div>
-                  <span className="text-gray-700">Primary: {brandingStyles.primaryColor}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 rounded" style={{ backgroundColor: brandingStyles.backgroundColor }}></div>
-                  <span className="text-gray-700">Background: {brandingStyles.backgroundColor}</span>
-                </div>
-                <div className="text-gray-700 mt-1">Font: {brandingStyles.fontFamily}</div>
-              </div>
-            )}
-          </div>
-
-          {/* Generation Controls */}
-          <div className="space-y-3">
+        {/* Sidebar Tabs */}
+        <div className="border-b border-gray-200">
+          <div className="flex">
             <button
-              onClick={generateCarousel}
-              disabled={isGenerating || !idea.trim() || !selectedAgentId}
-              className="w-full py-3 px-4 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
-              data-testid="button-generate-carousel"
+              onClick={() => setSidebarTab('generator')}
+              className={`flex-1 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                sidebarTab === 'generator'
+                  ? 'border-blue-500 text-blue-600 bg-blue-50'
+                  : 'border-transparent text-gray-600 hover:text-gray-800 hover:border-gray-300'
+              }`}
+              data-testid="tab-generator"
             >
-              {isGenerating ? '🔄 Generating Carousel...' : '✨ Generate Carousel'}
+              ⚡ Generator
             </button>
-
-            {carouselSlides.length > 0 && (
-              <button
-                onClick={clearCarousel}
-                className="w-full py-2 px-4 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors font-medium"
-                data-testid="button-clear-carousel"
-              >
-                🗑️ Clear Carousel
-              </button>
-            )}
-
-            {carouselSlides.length > 0 && (
-              <button
-                onClick={addSlide}
-                className="w-full py-2 px-4 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors font-medium"
-                data-testid="button-add-slide"
-              >
-                ➕ Add Slide
-              </button>
-            )}
-
-            {carouselSlides.length > 0 && (
-              <button
-                onClick={exportCarouselCards}
-                disabled={isExporting}
-                className="w-full py-2 px-4 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                data-testid="button-export-carousel"
-              >
-                {isExporting ? '📤 Exporting...' : '📤 Export Carousel'}
-              </button>
-            )}
+            <button
+              onClick={() => setSidebarTab('assets')}
+              className={`flex-1 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                sidebarTab === 'assets'
+                  ? 'border-blue-500 text-blue-600 bg-blue-50'
+                  : 'border-transparent text-gray-600 hover:text-gray-800 hover:border-gray-300'
+              }`}
+              data-testid="tab-assets"
+            >
+              🖼️ Assets
+            </button>
           </div>
+        </div>
 
-          {/* Generation Info */}
-          {generatedBy && (
-            <div className="mt-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-              <p className="text-sm text-blue-800">
-                <strong>Generated by:</strong> {generatedBy}
-              </p>
-              <p className="text-xs text-blue-600 mt-1">
-                {carouselSlides.length} slides created
-              </p>
+        <div className="flex-1 overflow-y-auto">
+          {/* Generator Tab Content */}
+          {sidebarTab === 'generator' && (
+            <div className="p-6">
+              {/* Idea Input */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Your Idea
+                </label>
+                <textarea
+                  value={idea}
+                  onChange={(e) => setIdea(e.target.value)}
+                  placeholder="Describe your carousel idea... (e.g., 'Tips for starting an online business', 'Benefits of morning meditation', etc.)"
+                  className="w-full h-32 p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                  data-testid="textarea-idea"
+                />
+                <div className="text-xs text-gray-500 mt-1">
+                  {idea.length}/500 characters
+                </div>
+              </div>
+
+              {/* Agent Selection */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  AI Agent
+                </label>
+                <select
+                  value={selectedAgentId}
+                  onChange={(e) => setSelectedAgentId(e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  data-testid="select-agent"
+                >
+                  <option value="">Select an AI Agent</option>
+                  {agents?.map(agent => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.name} {agent.specialty && `- ${agent.specialty}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Branding Kit Selection */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Branding Kit
+                </label>
+                <select
+                  value={selectedBrandingKitId}
+                  onChange={(e) => setSelectedBrandingKitId(e.target.value)}
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  data-testid="select-branding-kit"
+                >
+                  <option value="">No Branding Kit</option>
+                  {brandingKits?.map(kit => (
+                    <option key={kit.id} value={kit.id}>
+                      {kit.name}
+                    </option>
+                  ))}
+                </select>
+                {selectedBrandingKitId && brandingStyles && (
+                  <div className="mt-2 p-2 bg-gray-50 rounded text-xs">
+                    <div className="text-gray-600 mb-1">Preview:</div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="w-4 h-4 rounded" style={{ backgroundColor: brandingStyles.primaryColor }}></div>
+                      <span className="text-gray-700">Primary: {brandingStyles.primaryColor}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-4 h-4 rounded" style={{ backgroundColor: brandingStyles.backgroundColor }}></div>
+                      <span className="text-gray-700">Background: {brandingStyles.backgroundColor}</span>
+                    </div>
+                    <div className="text-gray-700 mt-1">Font: {brandingStyles.fontFamily}</div>
+                  </div>
+                )}
+              </div>
+
+              {/* Generation Controls */}
+              <div className="space-y-3">
+                <button
+                  onClick={generateCarousel}
+                  disabled={isGenerating || !idea.trim() || !selectedAgentId}
+                  className="w-full py-3 px-4 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
+                  data-testid="button-generate-carousel"
+                >
+                  {isGenerating ? '🔄 Generating Carousel...' : '✨ Generate Carousel'}
+                </button>
+
+                {carouselSlides.length > 0 && (
+                  <button
+                    onClick={clearCarousel}
+                    className="w-full py-2 px-4 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors font-medium"
+                    data-testid="button-clear-carousel"
+                  >
+                    🗑️ Clear Carousel
+                  </button>
+                )}
+
+                {carouselSlides.length > 0 && (
+                  <button
+                    onClick={addSlide}
+                    className="w-full py-2 px-4 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors font-medium"
+                    data-testid="button-add-slide"
+                  >
+                    ➕ Add Slide
+                  </button>
+                )}
+
+                {carouselSlides.length > 0 && (
+                  <button
+                    onClick={exportCarouselCards}
+                    disabled={isExporting}
+                    className="w-full py-2 px-4 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                    data-testid="button-export-carousel"
+                  >
+                    {isExporting ? '📤 Exporting...' : '📤 Export Carousel'}
+                  </button>
+                )}
+              </div>
+
+              {/* Generation Info */}
+              {generatedBy && (
+                <div className="mt-6 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <p className="text-sm text-blue-800">
+                    <strong>Generated by:</strong> {generatedBy}
+                  </p>
+                  <p className="text-xs text-blue-600 mt-1">
+                    {carouselSlides.length} slides created
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Assets Tab Content */}
+          {sidebarTab === 'assets' && (
+            <div className="p-6">
+              <div className="mb-4">
+                <h3 className="text-lg font-semibold text-gray-800 mb-2">Image Gallery</h3>
+                <p className="text-sm text-gray-600">Drag images to the canvas to add them to your carousel</p>
+              </div>
+
+              {imageAssets && imageAssets.length > 0 ? (
+                <div className="grid grid-cols-2 gap-3">
+                  {imageAssets.map((asset) => (
+                    <div
+                      key={asset.id}
+                      className="relative group cursor-grab active:cursor-grabbing"
+                      draggable="true"
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('application/json', JSON.stringify({
+                          type: 'image',
+                          asset: asset
+                        }))
+                      }}
+                      data-testid={`asset-${asset.id}`}
+                    >
+                      <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden border-2 border-gray-200 hover:border-blue-400 transition-colors">
+                        <img
+                          src={`http://localhost:8000/${asset.file_path}`}
+                          alt={asset.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="mt-2">
+                        <p className="text-xs font-medium text-gray-800 truncate">{asset.name}</p>
+                        <p className="text-xs text-gray-500 truncate">
+                          {asset.entity_id && `Entity ${asset.entity_id}`}
+                        </p>
+                      </div>
+                      
+                      {/* Drag indicator */}
+                      <div className="absolute inset-0 bg-blue-500 bg-opacity-20 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex items-center justify-center">
+                        <div className="bg-white bg-opacity-90 rounded-full p-2">
+                          <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 11l5-5m0 0l5 5m-5-5v12" />
+                          </svg>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <div className="text-gray-400 text-4xl mb-4">🖼️</div>
+                  <h3 className="text-lg font-medium text-gray-700 mb-2">No Images Yet</h3>
+                  <p className="text-sm text-gray-500 mb-4">Upload images to see them in your gallery</p>
+                  <p className="text-xs text-gray-400">
+                    Tip: Use the file upload feature in your asset management to add images
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>
