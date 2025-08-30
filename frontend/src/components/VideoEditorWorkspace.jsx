@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 const VideoEditorWorkspace = () => {
@@ -52,6 +52,27 @@ const VideoEditorWorkspace = () => {
     },
     keyframes: []
   })
+
+  // Retouch mode state
+  const [retouchMode, setRetouchMode] = useState(false)
+  const [isDrawing, setIsDrawing] = useState(false)
+  const [showPromptInput, setShowPromptInput] = useState(false)
+  const [retouchPrompt, setRetouchPrompt] = useState('')
+  const [brushSize, setBrushSize] = useState(20)
+  const [isInpainting, setIsInpainting] = useState(false)
+  const canvasRef = useRef(null)
+  const maskCanvasRef = useRef(null)
+  const videoRef = useRef(null)
+
+  // Initialize canvas when retouch mode is enabled
+  useEffect(() => {
+    if (retouchMode && canvasRef.current && maskCanvasRef.current) {
+      initializeCanvases()
+      // Draw initial frame
+      const ctx = canvasRef.current.getContext('2d')
+      captureFrame()
+    }
+  }, [retouchMode])
 
   // Fetch storyboard assets (scenes)
   const { data: storyboardAssets, isLoading: assetsLoading } = useQuery({
@@ -423,6 +444,185 @@ const VideoEditorWorkspace = () => {
     ))
   }
 
+  // Retouch mode functions
+  const handleRetouchToggle = () => {
+    setRetouchMode(!retouchMode)
+    setShowPromptInput(false)
+    setRetouchPrompt('')
+    
+    if (!retouchMode && canvasRef.current && maskCanvasRef.current) {
+      // Initialize canvases when entering retouch mode
+      setTimeout(() => initializeCanvases(), 100)
+    }
+  }
+
+  const initializeCanvases = () => {
+    if (!canvasRef.current || !maskCanvasRef.current) return
+
+    const canvas = canvasRef.current
+    const maskCanvas = maskCanvasRef.current
+    const rect = canvas.getBoundingClientRect()
+    
+    canvas.width = rect.width
+    canvas.height = rect.height
+    maskCanvas.width = rect.width
+    maskCanvas.height = rect.height
+
+    // Clear mask canvas
+    const maskCtx = maskCanvas.getContext('2d')
+    maskCtx.fillStyle = 'black'
+    maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height)
+  }
+
+  const startDrawing = (e) => {
+    if (!retouchMode || !maskCanvasRef.current) return
+    
+    setIsDrawing(true)
+    const rect = maskCanvasRef.current.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    
+    const ctx = maskCanvasRef.current.getContext('2d')
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.beginPath()
+    ctx.arc(x, y, brushSize / 2, 0, 2 * Math.PI)
+    ctx.fillStyle = 'white'
+    ctx.fill()
+  }
+
+  const draw = (e) => {
+    if (!isDrawing || !retouchMode || !maskCanvasRef.current) return
+    
+    const rect = maskCanvasRef.current.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    
+    const ctx = maskCanvasRef.current.getContext('2d')
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.beginPath()
+    ctx.arc(x, y, brushSize / 2, 0, 2 * Math.PI)
+    ctx.fillStyle = 'white'
+    ctx.fill()
+  }
+
+  const stopDrawing = () => {
+    if (!isDrawing) return
+    setIsDrawing(false)
+    
+    // Check if user has drawn something
+    const maskCanvas = maskCanvasRef.current
+    if (!maskCanvas) return
+    
+    const ctx = maskCanvas.getContext('2d')
+    const imageData = ctx.getImageData(0, 0, maskCanvas.width, maskCanvas.height)
+    const data = imageData.data
+    
+    let hasWhitePixels = false
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 128 || data[i + 1] > 128 || data[i + 2] > 128) {
+        hasWhitePixels = true
+        break
+      }
+    }
+    
+    if (hasWhitePixels) {
+      setShowPromptInput(true)
+    }
+  }
+
+  const clearMask = () => {
+    if (!maskCanvasRef.current) return
+    
+    const ctx = maskCanvasRef.current.getContext('2d')
+    ctx.fillStyle = 'black'
+    ctx.fillRect(0, 0, maskCanvasRef.current.width, maskCanvasRef.current.height)
+    
+    setShowPromptInput(false)
+    setRetouchPrompt('')
+  }
+
+  const captureFrame = () => {
+    if (!canvasRef.current) return null
+    
+    // For now, create a placeholder frame since we don't have a real video
+    const canvas = canvasRef.current
+    const ctx = canvas.getContext('2d')
+    
+    // Create a sample frame (in real implementation, this would capture from video)
+    ctx.fillStyle = '#2D3748'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    
+    ctx.fillStyle = '#4A5568'
+    ctx.fillRect(50, 50, canvas.width - 100, canvas.height - 100)
+    
+    ctx.fillStyle = '#E2E8F0'
+    ctx.font = '24px Arial'
+    ctx.textAlign = 'center'
+    ctx.fillText('Sample Video Frame', canvas.width / 2, canvas.height / 2)
+    
+    return canvas.toDataURL('image/png')
+  }
+
+  const handleInpaint = async () => {
+    if (!retouchPrompt.trim() || !maskCanvasRef.current) return
+    
+    setIsInpainting(true)
+    
+    try {
+      // Capture current frame
+      const frameData = captureFrame()
+      if (!frameData) throw new Error('Failed to capture frame')
+      
+      // Get mask data
+      const maskData = maskCanvasRef.current.toDataURL('image/png')
+      
+      // Convert base64 to blobs
+      const frameBlob = await fetch(frameData).then(r => r.blob())
+      const maskBlob = await fetch(maskData).then(r => r.blob())
+      
+      // Create FormData
+      const formData = new FormData()
+      formData.append('original_image', frameBlob, 'frame.png')
+      formData.append('mask_image', maskBlob, 'mask.png')
+      formData.append('prompt', retouchPrompt)
+      
+      // Call inpaint API
+      const response = await fetch('http://localhost:8000/api/edit/inpaint', {
+        method: 'POST',
+        body: formData
+      })
+      
+      if (!response.ok) {
+        throw new Error('Failed to inpaint image')
+      }
+      
+      const result = await response.json()
+      
+      // Update the frame with the result
+      if (result.image_url && canvasRef.current) {
+        const img = new Image()
+        img.crossOrigin = 'anonymous'
+        img.onload = () => {
+          const ctx = canvasRef.current.getContext('2d')
+          ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height)
+          ctx.drawImage(img, 0, 0, canvasRef.current.width, canvasRef.current.height)
+        }
+        img.src = result.image_url
+      }
+      
+      // Reset retouch state
+      clearMask()
+      setRetouchPrompt('')
+      setShowPromptInput(false)
+      
+    } catch (error) {
+      console.error('Inpainting failed:', error)
+      alert('Failed to inpaint image: ' + error.message)
+    } finally {
+      setIsInpainting(false)
+    }
+  }
+
   return (
     <div className="h-screen bg-gray-900 text-white flex flex-col">
       {/* Top Panel Container */}
@@ -484,10 +684,64 @@ const VideoEditorWorkspace = () => {
         {/* Video Previewer Panel - Top Right */}
         <div className="flex-1 bg-black border-r border-gray-700 flex flex-col">
           <div className="p-4 bg-gray-800 border-b border-gray-700">
-            <h2 className="text-lg font-semibold text-white">Video Previewer</h2>
-            <p className="text-sm text-gray-400">
-              {selectedAsset ? selectedAsset.name : 'Select an asset to preview'}
-            </p>
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-white">Video Previewer</h2>
+                <p className="text-sm text-gray-400">
+                  {selectedAsset ? selectedAsset.name : 'Select an asset to preview'}
+                </p>
+              </div>
+              
+              {/* Retouch Mode Toggle */}
+              {selectedAsset && generatedVideoUrl && (
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={handleRetouchToggle}
+                    className={`px-4 py-2 rounded-lg transition-colors font-medium ${
+                      retouchMode 
+                        ? 'bg-orange-600 hover:bg-orange-700 text-white' 
+                        : 'bg-gray-600 hover:bg-gray-700 text-gray-300'
+                    }`}
+                    data-testid="retouch-toggle"
+                  >
+                    {retouchMode ? 'Exit Retouch' : 'Retouch'}
+                  </button>
+                </div>
+              )}
+            </div>
+            
+            {/* Retouch Controls */}
+            {retouchMode && (
+              <div className="mt-4 p-3 bg-gray-700 rounded-lg">
+                <div className="flex items-center gap-4 mb-3">
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm text-gray-300">Brush Size:</label>
+                    <input
+                      type="range"
+                      min="5"
+                      max="50"
+                      value={brushSize}
+                      onChange={(e) => setBrushSize(parseInt(e.target.value))}
+                      className="w-20"
+                      data-testid="brush-size-slider"
+                    />
+                    <span className="text-xs text-gray-400 w-8">{brushSize}px</span>
+                  </div>
+                  
+                  <button
+                    onClick={clearMask}
+                    className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm transition-colors"
+                    data-testid="clear-mask-button"
+                  >
+                    Clear
+                  </button>
+                </div>
+                
+                <p className="text-xs text-gray-400">
+                  Paint over areas you want to modify, then enter a description of your changes.
+                </p>
+              </div>
+            )}
           </div>
           
           {/* Video Display Area */}
@@ -495,28 +749,69 @@ const VideoEditorWorkspace = () => {
             {selectedAsset ? (
               <div className="flex w-full">
                 {/* Video Preview Area */}
-                <div className="flex-1 flex items-center justify-center bg-black">
+                <div className="flex-1 flex items-center justify-center bg-black relative">
                   {generatedVideoUrl ? (
-                    <div className="w-full max-w-3xl aspect-video bg-gray-900 rounded-lg border border-gray-600 flex items-center justify-center">
-                      <div className="text-center p-8">
-                        <div className="w-16 h-16 mx-auto mb-4 bg-green-700 rounded-full flex items-center justify-center">
-                          <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 20 20">
-                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
-                          </svg>
+                    <div className="w-full max-w-3xl aspect-video bg-gray-900 rounded-lg border border-gray-600 flex items-center justify-center relative">
+                      {retouchMode ? (
+                        /* Retouch Canvas Mode */
+                        <div className="relative w-full h-full rounded-lg overflow-hidden">
+                          {/* Main canvas for displaying the frame */}
+                          <canvas
+                            ref={canvasRef}
+                            className="absolute inset-0 w-full h-full bg-gray-800"
+                            data-testid="retouch-canvas"
+                          />
+                          
+                          {/* Mask canvas for brush painting */}
+                          <canvas
+                            ref={maskCanvasRef}
+                            className="absolute inset-0 w-full h-full cursor-crosshair"
+                            style={{ 
+                              mixBlendMode: 'multiply',
+                              opacity: 0.7,
+                              cursor: retouchMode ? 'crosshair' : 'default'
+                            }}
+                            onMouseDown={startDrawing}
+                            onMouseMove={draw}
+                            onMouseUp={stopDrawing}
+                            onMouseLeave={stopDrawing}
+                            data-testid="mask-canvas"
+                          />
+                          
+                          {/* Brush preview cursor */}
+                          <div 
+                            className="pointer-events-none absolute border border-white rounded-full"
+                            style={{
+                              width: brushSize,
+                              height: brushSize,
+                              transform: 'translate(-50%, -50%)',
+                              left: '50%',
+                              top: '50%'
+                            }}
+                          />
                         </div>
-                        <h3 className="text-lg font-medium text-white mb-2">Video Generated!</h3>
-                        <p className="text-sm text-gray-400 mb-4">
-                          Video clip has been generated successfully.
-                        </p>
-                        <a
-                          href={generatedVideoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
-                        >
-                          View Video
-                        </a>
-                      </div>
+                      ) : (
+                        /* Regular video display */
+                        <div className="text-center p-8">
+                          <div className="w-16 h-16 mx-auto mb-4 bg-green-700 rounded-full flex items-center justify-center">
+                            <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                            </svg>
+                          </div>
+                          <h3 className="text-lg font-medium text-white mb-2">Video Generated!</h3>
+                          <p className="text-sm text-gray-400 mb-4">
+                            Video clip has been generated successfully. Click "Retouch" to modify frames.
+                          </p>
+                          <a
+                            href={generatedVideoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+                          >
+                            View Video
+                          </a>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="w-full max-w-3xl aspect-video bg-gray-900 rounded-lg border border-gray-600 flex items-center justify-center">
@@ -530,6 +825,52 @@ const VideoEditorWorkspace = () => {
                         <p className="text-sm text-gray-400 mb-4 max-w-md">
                           Configure AI Director Controls and generate video clip to see the rendered content.
                         </p>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Prompt Input Modal */}
+                  {showPromptInput && (
+                    <div className="absolute inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
+                      <div className="bg-gray-800 p-6 rounded-lg border border-gray-600 max-w-md w-full mx-4">
+                        <h3 className="text-lg font-semibold text-white mb-4">Describe Your Changes</h3>
+                        <textarea
+                          value={retouchPrompt}
+                          onChange={(e) => setRetouchPrompt(e.target.value)}
+                          placeholder="Describe what you want to change in the masked area..."
+                          className="w-full h-32 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white resize-none focus:outline-none focus:border-blue-500"
+                          data-testid="retouch-prompt-input"
+                        />
+                        <div className="flex gap-3 mt-4">
+                          <button
+                            onClick={handleInpaint}
+                            disabled={!retouchPrompt.trim() || isInpainting}
+                            className="flex-1 py-2 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-lg transition-colors font-medium"
+                            data-testid="inpaint-submit-button"
+                          >
+                            {isInpainting ? (
+                              <div className="flex items-center justify-center gap-2">
+                                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                  <path className="opacity-75" fill="currentColor" d="m4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                Inpainting...
+                              </div>
+                            ) : (
+                              'Apply Changes'
+                            )}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setShowPromptInput(false)
+                              setRetouchPrompt('')
+                            }}
+                            className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
+                            data-testid="cancel-prompt-button"
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
