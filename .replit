@@ -13,3 +13,15 @@ localPort = 8000
 externalPort = 80
 
 [agent]
+
+[workflows]
+runButton = "Start Full Stack"
+
+[[workflows.workflow]]
+name = "Start Full Stack"
+author = 43649252
+mode = "sequential"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "python start.py"
