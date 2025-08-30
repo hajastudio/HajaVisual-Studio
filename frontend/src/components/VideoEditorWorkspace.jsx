@@ -15,6 +15,16 @@ const VideoEditorWorkspace = () => {
     { id: 4, name: 'Audio 2', clips: [] }
   ])
 
+  // AI Director Controls state
+  const [directorControls, setDirectorControls] = useState({
+    camera_movement: '',
+    angle: '',
+    lighting: '',
+    style_reference: ''
+  })
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [generatedVideoUrl, setGeneratedVideoUrl] = useState(null)
+
   // Fetch storyboard assets (scenes)
   const { data: storyboardAssets, isLoading: assetsLoading } = useQuery({
     queryKey: ['storyboard-assets'],
@@ -28,6 +38,52 @@ const VideoEditorWorkspace = () => {
   // Handle asset selection
   const handleAssetSelect = (asset) => {
     setSelectedAsset(asset)
+    setGeneratedVideoUrl(null) // Reset video when selecting new asset
+  }
+
+  // Handle director controls changes
+  const handleDirectorControlChange = (field, value) => {
+    setDirectorControls(prev => ({
+      ...prev,
+      [field]: value
+    }))
+  }
+
+  // Generate video clip
+  const handleGenerateClip = async () => {
+    if (!selectedAsset) return
+
+    setIsGenerating(true)
+    try {
+      const response = await fetch('http://localhost:8000/api/generate/video_clip', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          asset_id: selectedAsset.id,
+          camera_movement: directorControls.camera_movement || null,
+          angle: directorControls.angle || null,
+          lighting: directorControls.lighting || null,
+          additional_instructions: directorControls.style_reference || null,
+          duration: 5 // Default 5 seconds
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to generate video clip')
+      }
+
+      const data = await response.json()
+      setGeneratedVideoUrl(data.video_url)
+      setDuration(data.duration)
+      
+    } catch (error) {
+      console.error('Error generating video clip:', error)
+      alert('Failed to generate video clip: ' + error.message)
+    } finally {
+      setIsGenerating(false)
+    }
   }
 
   // Handle timeline playback controls
@@ -129,41 +185,193 @@ const VideoEditorWorkspace = () => {
           </div>
           
           {/* Video Display Area */}
-          <div className="flex-1 flex items-center justify-center relative">
+          <div className="flex-1 flex">
             {selectedAsset ? (
-              <div className="w-full max-w-4xl aspect-video bg-gray-900 rounded-lg border border-gray-600 flex items-center justify-center">
-                <div className="text-center p-8">
-                  <div className="w-16 h-16 mx-auto mb-4 bg-gray-700 rounded-full flex items-center justify-center">
-                    <svg className="w-8 h-8 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
-                    </svg>
+              <div className="flex w-full">
+                {/* Video Preview Area */}
+                <div className="flex-1 flex items-center justify-center bg-black">
+                  {generatedVideoUrl ? (
+                    <div className="w-full max-w-3xl aspect-video bg-gray-900 rounded-lg border border-gray-600 flex items-center justify-center">
+                      <div className="text-center p-8">
+                        <div className="w-16 h-16 mx-auto mb-4 bg-green-700 rounded-full flex items-center justify-center">
+                          <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                          </svg>
+                        </div>
+                        <h3 className="text-lg font-medium text-white mb-2">Video Generated!</h3>
+                        <p className="text-sm text-gray-400 mb-4">
+                          Video clip has been generated successfully.
+                        </p>
+                        <a
+                          href={generatedVideoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+                        >
+                          View Video
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full max-w-3xl aspect-video bg-gray-900 rounded-lg border border-gray-600 flex items-center justify-center">
+                      <div className="text-center p-8">
+                        <div className="w-16 h-16 mx-auto mb-4 bg-gray-700 rounded-full flex items-center justify-center">
+                          <svg className="w-8 h-8 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                          </svg>
+                        </div>
+                        <h3 className="text-lg font-medium text-white mb-2">{selectedAsset.name}</h3>
+                        <p className="text-sm text-gray-400 mb-4 max-w-md">
+                          Configure AI Director Controls and generate video clip to see the rendered content.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* AI Director Controls Panel */}
+                <div className="w-80 bg-gray-800 border-l border-gray-700 p-4 overflow-auto">
+                  <h3 className="text-lg font-semibold text-white mb-4">AI Director Controls</h3>
+                  
+                  <div className="space-y-4">
+                    {/* Camera Movement */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Camera Movement
+                      </label>
+                      <select
+                        value={directorControls.camera_movement}
+                        onChange={(e) => handleDirectorControlChange('camera_movement', e.target.value)}
+                        className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                        data-testid="camera-movement-select"
+                      >
+                        <option value="">Select movement...</option>
+                        <option value="static">Static</option>
+                        <option value="zoom in">Zoom In</option>
+                        <option value="zoom out">Zoom Out</option>
+                        <option value="pan left">Pan Left</option>
+                        <option value="pan right">Pan Right</option>
+                        <option value="tilt up">Tilt Up</option>
+                        <option value="tilt down">Tilt Down</option>
+                        <option value="dolly forward">Dolly Forward</option>
+                        <option value="dolly backward">Dolly Backward</option>
+                        <option value="orbit around">Orbit Around</option>
+                      </select>
+                    </div>
+
+                    {/* Camera Angle */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Camera Angle
+                      </label>
+                      <select
+                        value={directorControls.angle}
+                        onChange={(e) => handleDirectorControlChange('angle', e.target.value)}
+                        className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                        data-testid="camera-angle-select"
+                      >
+                        <option value="">Select angle...</option>
+                        <option value="wide shot">Wide Shot</option>
+                        <option value="medium shot">Medium Shot</option>
+                        <option value="close-up">Close-up</option>
+                        <option value="extreme close-up">Extreme Close-up</option>
+                        <option value="bird's eye view">Bird's Eye View</option>
+                        <option value="worm's eye view">Worm's Eye View</option>
+                        <option value="high angle">High Angle</option>
+                        <option value="low angle">Low Angle</option>
+                        <option value="eye level">Eye Level</option>
+                        <option value="over the shoulder">Over the Shoulder</option>
+                      </select>
+                    </div>
+
+                    {/* Lighting */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Lighting
+                      </label>
+                      <select
+                        value={directorControls.lighting}
+                        onChange={(e) => handleDirectorControlChange('lighting', e.target.value)}
+                        className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500"
+                        data-testid="lighting-select"
+                      >
+                        <option value="">Select lighting...</option>
+                        <option value="natural daylight">Natural Daylight</option>
+                        <option value="golden hour">Golden Hour</option>
+                        <option value="blue hour">Blue Hour</option>
+                        <option value="dramatic shadows">Dramatic Shadows</option>
+                        <option value="soft diffused">Soft Diffused</option>
+                        <option value="harsh direct">Harsh Direct</option>
+                        <option value="backlit">Backlit</option>
+                        <option value="rim lighting">Rim Lighting</option>
+                        <option value="low key">Low Key</option>
+                        <option value="high key">High Key</option>
+                        <option value="warm tones">Warm Tones</option>
+                        <option value="cool tones">Cool Tones</option>
+                      </select>
+                    </div>
+
+                    {/* Style Reference */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Style Reference
+                      </label>
+                      <textarea
+                        value={directorControls.style_reference}
+                        onChange={(e) => handleDirectorControlChange('style_reference', e.target.value)}
+                        placeholder="Additional style instructions, mood, or reference descriptions..."
+                        className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 resize-none"
+                        rows={3}
+                        data-testid="style-reference-input"
+                      />
+                    </div>
+
+                    {/* Generate Button */}
+                    <button
+                      onClick={handleGenerateClip}
+                      disabled={isGenerating}
+                      className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-lg transition-colors font-medium"
+                      data-testid="generate-clip-button"
+                    >
+                      {isGenerating ? (
+                        <div className="flex items-center justify-center gap-2">
+                          <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                          </svg>
+                          Generating...
+                        </div>
+                      ) : (
+                        '🎬 Generate Clip'
+                      )}
+                    </button>
+
+                    {/* Asset Info */}
+                    <div className="pt-4 border-t border-gray-700">
+                      <h4 className="text-sm font-medium text-gray-300 mb-2">Source Scene</h4>
+                      <p className="text-xs text-gray-400 line-clamp-3">
+                        {selectedAsset.content}
+                      </p>
+                    </div>
                   </div>
-                  <h3 className="text-lg font-medium text-white mb-2">{selectedAsset.name}</h3>
-                  <p className="text-sm text-gray-400 mb-4 max-w-md">
-                    Video preview will appear here. Generate video clip to see the rendered content.
-                  </p>
-                  <button 
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
-                    data-testid="generate-video-clip"
-                  >
-                    Generate Video Clip
-                  </button>
                 </div>
               </div>
             ) : (
-              <div className="text-center text-gray-500">
-                <div className="w-20 h-20 mx-auto mb-4 bg-gray-800 rounded-full flex items-center justify-center">
-                  <svg className="w-10 h-10 text-gray-600" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M2 6a2 2 0 012-2h6l2 2h6a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                  </svg>
+              <div className="flex-1 flex items-center justify-center">
+                <div className="text-center text-gray-500">
+                  <div className="w-20 h-20 mx-auto mb-4 bg-gray-800 rounded-full flex items-center justify-center">
+                    <svg className="w-10 h-10 text-gray-600" fill="currentColor" viewBox="0 0 20 20">
+                      <path d="M2 6a2 2 0 012-2h6l2 2h6a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+                    </svg>
+                  </div>
+                  <p className="text-lg">Select an asset from the browser</p>
                 </div>
-                <p className="text-lg">Select an asset from the browser</p>
               </div>
             )}
             
             {/* Playback Controls Overlay */}
-            {selectedAsset && (
-              <div className="absolute bottom-4 left-4 right-4 bg-gray-900 bg-opacity-90 rounded-lg p-4">
+            {selectedAsset && generatedVideoUrl && (
+              <div className="absolute bottom-4 left-4 right-80 bg-gray-900 bg-opacity-90 rounded-lg p-4">
                 <div className="flex items-center gap-4">
                   <button
                     onClick={handlePlay}
