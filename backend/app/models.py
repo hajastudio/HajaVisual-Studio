@@ -283,3 +283,39 @@ class VideoClipGenerationResponse(SQLModel):
     asset_name: str = Field(description="Name of the source asset")
     duration: int = Field(description="Duration of the generated video in seconds")
     timestamp: datetime = Field(description="When the video clip was generated")
+
+
+# Soundtrack suggestion models
+class TimelineClip(SQLModel):
+    name: str = Field(description="Name of the clip")
+    track: str = Field(description="Track name the clip is on")
+
+
+class SoundtrackSuggestionRequest(SQLModel):
+    project_script: str = Field(description="Combined script content from all storyboard assets")
+    timeline_clips: List[TimelineClip] = Field(default=[], description="Current clips in the timeline")
+
+
+class SoundtrackSuggestionResponse(SQLModel):
+    genre: str = Field(description="Suggested music genre")
+    mood: str = Field(description="Suggested mood/atmosphere")
+    tempo: str = Field(description="Suggested tempo (e.g., 'slow', 'medium', 'fast', 'BPM range')")
+    instruments: List[str] = Field(description="Suggested instruments/sounds")
+    description: str = Field(description="Detailed description of the suggested soundtrack style")
+    timestamp: datetime = Field(description="When the suggestion was generated")
+
+
+# Transition scene generation models
+class TransitionSceneGenerationRequest(SQLModel):
+    scene_1_content: str = Field(description="Content/description of the first scene")
+    scene_2_content: str = Field(description="Content/description of the second scene")
+    transition_style: str = Field(default="smooth", description="Style of transition (e.g., 'smooth', 'fade', 'cut', 'morph')")
+    duration: Optional[int] = Field(default=2, description="Duration of the transition in seconds", ge=1, le=10)
+
+
+class TransitionSceneGenerationResponse(SQLModel):
+    video_url: str = Field(description="URL to the generated transition video clip")
+    description: str = Field(description="AI-generated description of the transition scene")
+    structured_prompt: str = Field(description="The prompt used to generate the transition")
+    duration: int = Field(description="Duration of the generated transition in seconds")
+    timestamp: datetime = Field(description="When the transition was generated")

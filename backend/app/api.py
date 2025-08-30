@@ -21,6 +21,8 @@ from .models import (
     CarouselGenerationRequest, CarouselGenerationResponse, CarouselSlide,
     BackgroundGenerationRequest, BackgroundGenerationResponse,
     VideoClipGenerationRequest, VideoClipGenerationResponse,
+    SoundtrackSuggestionRequest, SoundtrackSuggestionResponse,
+    TransitionSceneGenerationRequest, TransitionSceneGenerationResponse,
     EntityType, AssetType
 )
 from .gemini_service import gemini_service
@@ -849,4 +851,77 @@ async def generate_video_clip(request: VideoClipGenerationRequest, session: Sess
         raise HTTPException(
             status_code=500, 
             detail=f"Failed to generate video clip: {str(e)}"
+        )
+
+
+# ===============================
+# SOUNDTRACK SUGGESTION ENDPOINT
+# ===============================
+
+@app.post("/api/generate/soundtrack_suggestion", response_model=SoundtrackSuggestionResponse, tags=["generation"])
+async def suggest_soundtrack(request: SoundtrackSuggestionRequest):
+    """Analyze project script and suggest soundtrack style"""
+    
+    try:
+        # Use Gemini to analyze the script and suggest soundtrack
+        suggestion = await gemini_service.suggest_soundtrack(
+            project_script=request.project_script,
+            timeline_clips=request.timeline_clips
+        )
+        
+        from datetime import datetime
+        
+        # Create response
+        response = SoundtrackSuggestionResponse(
+            genre=suggestion.get("genre", "Cinematic"),
+            mood=suggestion.get("mood", "Emotional"),
+            tempo=suggestion.get("tempo", "Medium"),
+            instruments=suggestion.get("instruments", ["Piano", "Strings"]),
+            description=suggestion.get("description", "A soundtrack that complements the narrative"),
+            timestamp=datetime.utcnow()
+        )
+        
+        return response
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to generate soundtrack suggestion: {str(e)}"
+        )
+
+
+# ===============================
+# TRANSITION SCENE GENERATION ENDPOINT
+# ===============================
+
+@app.post("/api/generate/transition_scene", response_model=TransitionSceneGenerationResponse, tags=["generation"])
+async def generate_transition_scene(request: TransitionSceneGenerationRequest):
+    """Generate a transition video clip between two scenes"""
+    
+    try:
+        # Generate transition scene using Gemini service
+        transition_data = await gemini_service.generate_transition_scene(
+            scene_1=request.scene_1_content,
+            scene_2=request.scene_2_content,
+            transition_style=request.transition_style,
+            duration=request.duration or 2
+        )
+        
+        from datetime import datetime
+        
+        # Create response
+        response = TransitionSceneGenerationResponse(
+            video_url=transition_data["video_url"],
+            description=transition_data["description"],
+            structured_prompt=transition_data["structured_prompt"],
+            duration=request.duration or 2,
+            timestamp=datetime.utcnow()
+        )
+        
+        return response
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to generate transition scene: {str(e)}"
         )

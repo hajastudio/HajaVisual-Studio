@@ -430,6 +430,144 @@ base prompt and directorial instructions.
             
         except Exception as e:
             raise Exception(f"Failed to create placeholder video: {str(e)}")
+    
+    async def suggest_soundtrack(self, project_script: str, timeline_clips: list) -> dict:
+        """Suggest soundtrack style based on project script and timeline content"""
+        try:
+            # Create the LLM
+            llm = self.create_llm("gemini-2.5-pro", temperature=0.8)
+            
+            # Prepare timeline information
+            clips_info = ""
+            if timeline_clips:
+                clips_info = "\n".join([f"- {clip['name']} (on {clip['track']})" for clip in timeline_clips])
+            
+            prompt = f"""
+            Analyze the following project script and timeline content, then suggest an appropriate soundtrack style.
+
+            PROJECT SCRIPT:
+            {project_script}
+
+            TIMELINE CLIPS:
+            {clips_info if clips_info else "No clips added yet"}
+
+            Please analyze the mood, tone, pacing, and emotional arc of this content and suggest:
+            1. Genre (e.g., Cinematic, Electronic, Orchestral, Ambient, Rock, Jazz, etc.)
+            2. Mood/Atmosphere (e.g., Dramatic, Uplifting, Mysterious, Romantic, Tense, Peaceful)
+            3. Tempo (e.g., Slow (60-80 BPM), Medium (90-120 BPM), Fast (130+ BPM))
+            4. Key instruments or sounds that would work well
+            5. Overall style description
+
+            Respond ONLY with a valid JSON object in this exact format:
+            {{
+                "genre": "specific genre name",
+                "mood": "specific mood description",
+                "tempo": "tempo description with BPM range",
+                "instruments": ["instrument1", "instrument2", "instrument3"],
+                "description": "detailed style description explaining why this soundtrack would work"
+            }}
+            """
+            
+            response = await llm.ainvoke([HumanMessage(content=prompt)])
+            
+            # Parse JSON response
+            import json
+            try:
+                suggestion = json.loads(response.content)
+                return suggestion
+            except json.JSONDecodeError:
+                # Fallback if JSON parsing fails
+                return {
+                    "genre": "Cinematic",
+                    "mood": "Emotional and engaging",
+                    "tempo": "Medium (90-120 BPM)",
+                    "instruments": ["Piano", "Strings", "Subtle percussion"],
+                    "description": "A versatile soundtrack that adapts to the narrative flow with emotional depth"
+                }
+            
+        except Exception as e:
+            raise Exception(f"Soundtrack suggestion failed: {str(e)}")
+    
+    async def generate_transition_scene(self, scene_1: str, scene_2: str, transition_style: str, duration: int) -> dict:
+        """Generate a transition scene between two scenes"""
+        try:
+            # Create the LLM
+            llm = self.create_llm("gemini-2.5-flash", temperature=0.7)
+            
+            prompt = f"""
+            Create a smooth transition scene between these two scenes:
+
+            SCENE 1 (FROM):
+            {scene_1}
+
+            SCENE 2 (TO):
+            {scene_2}
+
+            TRANSITION STYLE: {transition_style}
+            DURATION: {duration} seconds
+
+            Generate a detailed description for a transition scene that smoothly connects these two scenes.
+            Consider visual elements like:
+            - Camera movement and angles
+            - Lighting changes
+            - Environment transitions
+            - Object or character movements
+            - Visual effects that bridge the scenes
+
+            The transition should feel natural and enhance the storytelling flow.
+
+            Respond with a detailed scene description that a video generation AI could use to create the transition.
+            """
+            
+            response = await llm.ainvoke([HumanMessage(content=prompt)])
+            transition_description = response.content.strip()
+            
+            # Create structured prompt for video generation
+            structured_prompt = {
+                "base_prompt": transition_description,
+                "directorial_instructions": {
+                    "transition_style": transition_style,
+                    "duration": duration,
+                    "camera_movement": "smooth transition",
+                    "lighting": "adapts between scenes"
+                },
+                "duration": duration,
+                "format": "mp4",
+                "quality": "high",
+                "type": "transition"
+            }
+            
+            # Generate video URL (simulated for now)
+            video_url = await self._generate_transition_video(structured_prompt)
+            
+            return {
+                "video_url": video_url,
+                "description": transition_description,
+                "structured_prompt": str(structured_prompt)
+            }
+            
+        except Exception as e:
+            raise Exception(f"Transition scene generation failed: {str(e)}")
+    
+    async def _generate_transition_video(self, payload: dict) -> str:
+        """Generate transition video (simulated implementation)"""
+        try:
+            # Create filename for transition video
+            filename = f"transition_{uuid.uuid4().hex[:8]}.mp4"
+            uploads_dir = os.path.join(os.getcwd(), "uploads")
+            video_path = os.path.join(uploads_dir, filename)
+            
+            # Simulate video generation API call
+            await self._simulate_video_generation_api(payload)
+            
+            # Create placeholder video file
+            self._create_placeholder_video(video_path, payload.get("duration", 2))
+            
+            # Return the video URL
+            return f"http://localhost:8000/uploads/{filename}"
+            
+        except Exception as e:
+            raise Exception(f"Transition video generation failed: {str(e)}")
 
 
 # Global service instance

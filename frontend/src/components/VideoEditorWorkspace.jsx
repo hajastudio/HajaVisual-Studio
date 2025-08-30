@@ -12,7 +12,8 @@ const VideoEditorWorkspace = () => {
     { id: 1, name: 'Video 1', clips: [] },
     { id: 2, name: 'Video 2', clips: [] },
     { id: 3, name: 'Audio 1', clips: [] },
-    { id: 4, name: 'Audio 2', clips: [] }
+    { id: 4, name: 'Audio 2', clips: [] },
+    { id: 5, name: 'Soundtrack', clips: [] }
   ])
 
   // AI Director Controls state
@@ -24,6 +25,14 @@ const VideoEditorWorkspace = () => {
   })
   const [isGenerating, setIsGenerating] = useState(false)
   const [generatedVideoUrl, setGeneratedVideoUrl] = useState(null)
+
+  // Soundtrack suggestion state
+  const [isSuggestingSoundtrack, setIsSuggestingSoundtrack] = useState(false)
+  const [soundtrackSuggestions, setSoundtrackSuggestions] = useState(null)
+
+  // Transition generation state
+  const [isGeneratingTransition, setIsGeneratingTransition] = useState(false)
+  const [transitionPair, setTransitionPair] = useState(null)
 
   // Fetch storyboard assets (scenes)
   const { data: storyboardAssets, isLoading: assetsLoading } = useQuery({
@@ -83,6 +92,99 @@ const VideoEditorWorkspace = () => {
       alert('Failed to generate video clip: ' + error.message)
     } finally {
       setIsGenerating(false)
+    }
+  }
+
+  // Handle soundtrack suggestion
+  const handleSuggestSoundtrack = async () => {
+    setIsSuggestingSoundtrack(true)
+    try {
+      const response = await fetch('http://localhost:8000/api/generate/soundtrack_suggestion', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          project_script: storyboardAssets?.map(asset => asset.content).join(' ') || '',
+          timeline_clips: timeline.flatMap(track => track.clips.map(clip => ({
+            name: clip.name,
+            track: track.name
+          })))
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to generate soundtrack suggestions')
+      }
+
+      const data = await response.json()
+      setSoundtrackSuggestions(data)
+      
+    } catch (error) {
+      console.error('Error generating soundtrack suggestions:', error)
+      alert('Failed to generate soundtrack suggestions: ' + error.message)
+    } finally {
+      setIsSuggestingSoundtrack(false)
+    }
+  }
+
+  // Handle transition generation
+  const handleGenerateTransition = async (clip1, clip2, trackId) => {
+    setIsGeneratingTransition(true)
+    setTransitionPair({ clip1: clip1.name, clip2: clip2.name })
+    
+    try {
+      const response = await fetch('http://localhost:8000/api/generate/transition_scene', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          scene_1_content: clip1.content || clip1.name,
+          scene_2_content: clip2.content || clip2.name,
+          transition_style: 'smooth',
+          duration: 2
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to generate transition scene')
+      }
+
+      const data = await response.json()
+      
+      // Add transition clip between the two clips
+      const newTransitionClip = {
+        id: `transition-${Date.now()}`,
+        name: `Transition: ${clip1.name} → ${clip2.name}`,
+        duration: data.duration,
+        start: clip1.start + clip1.duration,
+        type: 'transition',
+        content: data.description,
+        video_url: data.video_url
+      }
+
+      setTimeline(prev => prev.map(track => 
+        track.id === trackId 
+          ? {
+              ...track,
+              clips: track.clips
+                .map(clip => clip.id === clip2.id 
+                  ? { ...clip, start: clip.start + newTransitionClip.duration }
+                  : clip
+                )
+                .concat(newTransitionClip)
+                .sort((a, b) => a.start - b.start)
+            }
+          : track
+      ))
+      
+    } catch (error) {
+      console.error('Error generating transition:', error)
+      alert('Failed to generate transition: ' + error.message)
+    } finally {
+      setIsGeneratingTransition(false)
+      setTransitionPair(null)
     }
   }
 
@@ -346,6 +448,52 @@ const VideoEditorWorkspace = () => {
                       )}
                     </button>
 
+                    {/* Suggest Soundtrack Button */}
+                    <button
+                      onClick={handleSuggestSoundtrack}
+                      disabled={isSuggestingSoundtrack}
+                      className="w-full py-2 px-4 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-lg transition-colors font-medium"
+                      data-testid="suggest-soundtrack-button"
+                    >
+                      {isSuggestingSoundtrack ? (
+                        <div className="flex items-center justify-center gap-2">
+                          <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                          </svg>
+                          Analyzing...
+                        </div>
+                      ) : (
+                        '🎵 Suggest Soundtrack'
+                      )}
+                    </button>
+
+                    {/* Soundtrack Suggestions */}
+                    {soundtrackSuggestions && (
+                      <div className="p-3 bg-gray-700 rounded-lg border border-purple-500">
+                        <h4 className="text-sm font-medium text-purple-300 mb-2">Soundtrack Suggestions</h4>
+                        <div className="space-y-2 text-xs text-gray-300">
+                          <div>
+                            <span className="font-medium">Genre:</span> {soundtrackSuggestions.genre}
+                          </div>
+                          <div>
+                            <span className="font-medium">Mood:</span> {soundtrackSuggestions.mood}
+                          </div>
+                          <div>
+                            <span className="font-medium">Tempo:</span> {soundtrackSuggestions.tempo}
+                          </div>
+                          <div>
+                            <span className="font-medium">Instruments:</span> {soundtrackSuggestions.instruments?.join(', ')}
+                          </div>
+                          {soundtrackSuggestions.description && (
+                            <div>
+                              <span className="font-medium">Style:</span> {soundtrackSuggestions.description}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Asset Info */}
                     <div className="pt-4 border-t border-gray-700">
                       <h4 className="text-sm font-medium text-gray-300 mb-2">Source Scene</h4>
@@ -488,20 +636,54 @@ const VideoEditorWorkspace = () => {
                     className="h-16 border-b border-gray-700 relative bg-gray-800"
                     data-testid={`timeline-track-${track.id}`}
                   >
-                    {/* Track Clips */}
+                    {/* Track Clips with Transition Buttons */}
                     {track.clips.map((clip, clipIndex) => (
-                      <div
-                        key={clip.id}
-                        className="absolute top-2 bottom-2 bg-blue-600 rounded border border-blue-500 flex items-center px-2 cursor-pointer hover:bg-blue-700 transition-colors"
-                        style={{
-                          left: `${clip.startTime * zoom * 2}%`,
-                          width: `${clip.duration * zoom * 2}%`
-                        }}
-                        data-testid={`clip-${clip.id}`}
-                      >
-                        <span className="text-xs text-white truncate font-medium">
-                          {clip.name}
-                        </span>
+                      <div key={`clip-group-${clip.id}`}>
+                        {/* Clip */}
+                        <div
+                          className={`absolute top-2 bottom-2 rounded border flex items-center px-2 cursor-pointer transition-colors ${
+                            clip.type === 'transition' 
+                              ? 'bg-green-600 border-green-500 hover:bg-green-700'
+                              : 'bg-blue-600 border-blue-500 hover:bg-blue-700'
+                          }`}
+                          style={{
+                            left: `${(clip.start || clip.startTime || clipIndex * 10) * zoom * 2}%`,
+                            width: `${(clip.duration || 5) * zoom * 2}%`
+                          }}
+                          data-testid={`clip-${clip.id}`}
+                        >
+                          <span className="text-xs text-white truncate font-medium">
+                            {clip.name}
+                          </span>
+                        </div>
+
+                        {/* Transition Button (between clips) */}
+                        {clipIndex < track.clips.length - 1 && (
+                          <div
+                            className="absolute top-6 w-8 h-8 flex items-center justify-center z-20"
+                            style={{
+                              left: `${((clip.start || clip.startTime || clipIndex * 10) + (clip.duration || 5)) * zoom * 2}%`,
+                              transform: 'translateX(-50%)'
+                            }}
+                          >
+                            <button
+                              onClick={() => handleGenerateTransition(clip, track.clips[clipIndex + 1], track.id)}
+                              disabled={isGeneratingTransition}
+                              className="w-6 h-6 bg-yellow-500 hover:bg-yellow-600 disabled:bg-gray-500 text-white rounded-full flex items-center justify-center text-sm font-bold transition-colors shadow-lg border-2 border-gray-800"
+                              data-testid={`transition-button-${clip.id}`}
+                              title="Generate Transition"
+                            >
+                              {isGeneratingTransition && transitionPair?.clip1 === clip.name ? (
+                                <svg className="animate-spin w-3 h-3" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                </svg>
+                              ) : (
+                                '+'
+                              )}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
