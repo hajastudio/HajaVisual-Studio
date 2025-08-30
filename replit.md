@@ -8,6 +8,15 @@ This project is a modern full-stack web application template combining FastAPI (
 
 Preferred communication style: Simple, everyday language.
 
+## Recent Changes
+
+### August 30, 2025 - Full-Stack Deployment Fix
+- **Fixed deployment issue**: Resolved module import error 'app.api:app' 
+- **Frontend integration**: Configured FastAPI to serve React build files
+- **SPA routing**: Added catch-all routes for React client-side routing
+- **Production build**: Successfully created optimized React build
+- **Dependencies fixed**: Resolved Fabric.js and TailwindCSS import issues
+
 ## System Architecture
 
 The project follows a modern full-stack architecture with clear separation of concerns:

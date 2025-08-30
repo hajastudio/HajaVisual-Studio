@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
-import { fabric } from 'fabric'
+import * as fabric from 'fabric'
 
 const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandingStyles = null, format = null }, ref) => {
   const canvasRef = useRef(null)

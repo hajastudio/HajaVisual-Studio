@@ -1,6 +1,7 @@
-from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form
+from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from sqlmodel import Session, select
 from typing import List, Optional
 import os
@@ -56,9 +57,20 @@ async def setup_static_files():
     uploads_dir = Path("uploads")
     uploads_dir.mkdir(exist_ok=True)
     app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+    
+    # Mount React build static files
+    frontend_dist = Path("../frontend/dist")
+    if frontend_dist.exists():
+        app.mount("/static", StaticFiles(directory="../frontend/dist/assets"), name="static")
 
-# Root and health endpoints
-@app.get("/", tags=["root"])
+# Serve React app for root and SPA routes
+@app.get("/", include_in_schema=False)
+async def serve_spa():
+    """Serve the React SPA index.html"""
+    return FileResponse("../frontend/dist/index.html")
+
+# API root endpoint (for API documentation)
+@app.get("/api", tags=["root"])
 async def read_root() -> dict:
     return {"message": "Welcome to Creative Asset Management API!"}
 
@@ -1310,3 +1322,14 @@ async def inpaint_image(
             status_code=500,
             detail=f"Internal server error: {str(e)}"
         )
+
+# Catch-all route for SPA - must be last!
+@app.get("/{path:path}", include_in_schema=False)
+async def serve_spa_catchall(path: str):
+    """Catch-all route to serve React SPA for client-side routing"""
+    # Avoid serving API routes through this handler
+    if path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="API endpoint not found")
+    
+    # Serve React app for all other routes
+    return FileResponse("../frontend/dist/index.html")

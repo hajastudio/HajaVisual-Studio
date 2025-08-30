@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { fabric } from 'fabric'
+import * as fabric from 'fabric'
 
 const StoryboardCanvas = () => {
   const canvasRef = useRef(null)
