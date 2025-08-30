@@ -17,12 +17,16 @@ const Todos = () => {
   const fetchTodos = async () => {
     try {
       setLoading(true);
-      const response = await fetch('http://localhost:8000/api/todos');
+      const baseUrl = window.location.hostname === 'localhost' 
+        ? 'http://localhost:8000'
+        : `${window.location.protocol}//${window.location.hostname.replace('-00-', '-00-').replace('5173', '8000')}`;
+      
+      const response = await fetch(`${baseUrl}/api/todos`);
       const data = await response.json();
       setTodos(data.data);
       
       // Also fetch welcome message
-      const rootResponse = await fetch('http://localhost:8000/');
+      const rootResponse = await fetch(`${baseUrl}/`);
       const rootData = await rootResponse.json();
       setMessage(rootData.message);
     } catch (error) {

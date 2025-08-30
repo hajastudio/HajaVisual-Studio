@@ -7,7 +7,11 @@ const AgentSelector = () => {
   const { data: agents, isLoading, error } = useQuery({
     queryKey: ['agents'],
     queryFn: async () => {
-      const response = await fetch('http://localhost:8000/api/agents')
+      const apiUrl = window.location.hostname === 'localhost' 
+        ? 'http://localhost:8000/api/agents'
+        : `${window.location.protocol}//${window.location.hostname.replace('-00-', '-00-').replace('5173', '8000')}/api/agents`
+      
+      const response = await fetch(apiUrl)
       if (!response.ok) {
         throw new Error('Failed to fetch agents')
       }
