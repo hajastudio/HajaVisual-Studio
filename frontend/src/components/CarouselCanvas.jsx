@@ -4,6 +4,8 @@ import { fabric } from 'fabric'
 const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandingStyles = null, format = null }, ref) => {
   const canvasRef = useRef(null)
   const [canvas, setCanvas] = useState(null)
+  const [selectedCard, setSelectedCard] = useState(null)
+  const [isGeneratingBackground, setIsGeneratingBackground] = useState(false)
 
   // Default format if none provided
   const defaultFormat = {
@@ -54,6 +56,27 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
           }
           onSlidesUpdate(updatedSlides)
         }
+      })
+
+      // Handle object selection for cards
+      fabricCanvas.on('selection:created', (e) => {
+        const activeObject = e.selected[0]
+        if (activeObject && activeObject.type === 'group' && activeObject.cardData) {
+          setSelectedCard(activeObject.cardData)
+        }
+      })
+
+      fabricCanvas.on('selection:updated', (e) => {
+        const activeObject = e.selected[0]
+        if (activeObject && activeObject.type === 'group' && activeObject.cardData) {
+          setSelectedCard(activeObject.cardData)
+        } else {
+          setSelectedCard(null)
+        }
+      })
+
+      fabricCanvas.on('selection:cleared', () => {
+        setSelectedCard(null)
       })
 
       setCanvas(fabricCanvas)
@@ -261,7 +284,13 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
       hasControls: true,
       lockScalingX: true,
       lockScalingY: true,
-      cornerSize: 0 // Hide resize handles to prevent scaling
+      cornerSize: 0, // Hide resize handles to prevent scaling
+      cardData: {
+        slide: slide,
+        index: index,
+        title: slide.title,
+        content: slide.content
+      }
     })
 
     canvas.add(cardGroup)
@@ -531,6 +560,72 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
     }
   }
 
+  // Function to generate background for selected card
+  const generateBackground = async () => {
+    if (!selectedCard || !canvas) return
+
+    setIsGeneratingBackground(true)
+    try {
+      // Combine title and content for image generation prompt
+      const textContent = `${selectedCard.title}: ${selectedCard.content}`
+      
+      const response = await fetch('http://localhost:8000/api/generate/background', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text_content: textContent
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to generate background')
+      }
+
+      const data = await response.json()
+      
+      if (data.image_url) {
+        // Find the selected card object in the canvas
+        const activeObject = canvas.getActiveObject()
+        if (activeObject && activeObject.type === 'group' && activeObject.cardData) {
+          // Load the generated image and set it as background
+          fabric.Image.fromURL(data.image_url, (img) => {
+            // Scale the image to fit the card
+            const cardRect = activeObject.getObjects()[0] // First object should be the card background rect
+            const scaleX = cardRect.width / img.width
+            const scaleY = cardRect.height / img.height
+            const scale = Math.max(scaleX, scaleY) // Cover the entire card
+            
+            img.set({
+              scaleX: scale,
+              scaleY: scale,
+              left: cardRect.left,
+              top: cardRect.top,
+              originX: 'left',
+              originY: 'top'
+            })
+
+            // Update the card background with the image
+            cardRect.set({
+              fill: new fabric.Pattern({
+                source: img.getElement(),
+                repeat: 'no-repeat'
+              })
+            })
+
+            canvas.renderAll()
+          }, { crossOrigin: 'anonymous' })
+        }
+      }
+    } catch (error) {
+      console.error('Error generating background:', error)
+      alert('Failed to generate background. Please try again.')
+    } finally {
+      setIsGeneratingBackground(false)
+    }
+  }
+
   return (
     <div className="w-full">
       {/* Control Panel */}
@@ -589,6 +684,15 @@ const CarouselCanvas = forwardRef(({ carouselSlides = [], onSlidesUpdate, brandi
               🎨 Apply Branding
             </button>
           )}
+
+          <button
+            onClick={generateBackground}
+            disabled={!selectedCard || isGeneratingBackground}
+            className="px-4 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            data-testid="button-generate-background"
+          >
+            {isGeneratingBackground ? '🔄 Generating...' : '🖼️ Generate Background'}
+          </button>
         </div>
       </div>
 

@@ -5,8 +5,11 @@ from langchain_core.messages import HumanMessage, SystemMessage
 import os
 import base64
 import requests
+import tempfile
+import uuid
 from typing import Optional
 from datetime import datetime
+# Removed google.generativeai import due to compatibility issues with langchain
 
 
 class GeminiService:
@@ -15,6 +18,8 @@ class GeminiService:
         self.api_key = os.getenv("GEMINI_API_KEY")
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY environment variable is required")
+        
+        # Note: Image generation is implemented using placeholder approach due to dependency conflicts
     
     def create_llm(self, model_name: str = "gemini-2.5-flash", temperature: float = 0.7, max_tokens: Optional[int] = None):
         """Create a ChatGoogleGenerativeAI instance with specified parameters"""
@@ -218,6 +223,87 @@ Respond only with the JSON object, no additional text.""")
             
         except Exception as e:
             raise Exception(f"Carousel generation failed: {str(e)}")
+    
+    def generate_background_image(self, text_content: str) -> str:
+        """Generate a background image using simple gradients and colors based on text content"""
+        try:
+            from PIL import Image, ImageDraw
+            import random
+            import hashlib
+            
+            # Create a hash from the text content to get consistent colors
+            text_hash = hashlib.md5(text_content.encode()).hexdigest()
+            
+            # Extract RGB values from hash for consistent color generation
+            r1 = int(text_hash[0:2], 16)
+            g1 = int(text_hash[2:4], 16) 
+            b1 = int(text_hash[4:6], 16)
+            
+            r2 = int(text_hash[6:8], 16)
+            g2 = int(text_hash[8:10], 16)
+            b2 = int(text_hash[10:12], 16)
+            
+            # Adjust colors for better visual appeal and contrast
+            # Make colors more muted and professional
+            r1 = min(200, max(80, r1))
+            g1 = min(200, max(80, g1))
+            b1 = min(200, max(80, b1))
+            
+            r2 = min(180, max(60, r2))
+            g2 = min(180, max(60, g2))
+            b2 = min(180, max(60, b2))
+            
+            # Create image with standard social media dimensions
+            width, height = 800, 600
+            image = Image.new('RGB', (width, height))
+            draw = ImageDraw.Draw(image)
+            
+            # Create a diagonal gradient
+            for y in range(height):
+                # Calculate the blend ratio based on position
+                ratio = y / height
+                
+                # Interpolate between the two colors
+                r = int(r1 * (1 - ratio) + r2 * ratio)
+                g = int(g1 * (1 - ratio) + g2 * ratio)
+                b = int(b1 * (1 - ratio) + b2 * ratio)
+                
+                # Draw horizontal line with the interpolated color
+                draw.line([(0, y), (width, y)], fill=(r, g, b))
+            
+            # Add subtle pattern overlay for more professional look
+            for i in range(0, width, 40):
+                for j in range(0, height, 40):
+                    # Add small dots with low opacity effect
+                    overlay_color = (255, 255, 255)
+                    if (i + j) % 80 == 0:
+                        # Create a subtle dot pattern
+                        x, y = i + 20, j + 20
+                        if x < width and y < height:
+                            # Draw a small circle with transparency effect
+                            for dx in range(-2, 3):
+                                for dy in range(-2, 3):
+                                    if dx*dx + dy*dy <= 4 and 0 <= x+dx < width and 0 <= y+dy < height:
+                                        current_pixel = image.getpixel((x+dx, y+dy))
+                                        new_r = min(255, current_pixel[0] + 15)
+                                        new_g = min(255, current_pixel[1] + 15)
+                                        new_b = min(255, current_pixel[2] + 15)
+                                        image.putpixel((x+dx, y+dy), (new_r, new_g, new_b))
+            
+            # Generate a unique filename
+            filename = f"background_{uuid.uuid4().hex}.png"
+            filepath = os.path.join("uploads", filename)
+            
+            # Ensure uploads directory exists
+            os.makedirs("uploads", exist_ok=True)
+            
+            # Save the image
+            image.save(filepath, 'PNG')
+            
+            return filepath
+            
+        except Exception as e:
+            raise Exception(f"Background image generation failed: {str(e)}")
 
 
 # Global service instance

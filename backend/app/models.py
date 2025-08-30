@@ -254,3 +254,13 @@ class ProjectRead(SQLModel):
     status: str
     is_active: bool
     created_at: datetime
+
+
+# Background generation models
+class BackgroundGenerationRequest(SQLModel):
+    text_content: str = Field(description="Text content to generate background for")
+
+
+class BackgroundGenerationResponse(SQLModel):
+    image_url: str = Field(description="URL to the generated background image")
+    timestamp: datetime = Field(description="When the background was generated")

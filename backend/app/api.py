@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 from typing import List
 import os
@@ -18,6 +19,7 @@ from .models import (
     ScriptGenerationRequest, ScriptGenerationResponse,
     SceneGenerationRequest, SceneGenerationResponse,
     CarouselGenerationRequest, CarouselGenerationResponse, CarouselSlide,
+    BackgroundGenerationRequest, BackgroundGenerationResponse,
     EntityType, AssetType
 )
 from .gemini_service import gemini_service
@@ -48,6 +50,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"]
 )
+
+# Mount static files for serving generated images
+uploads_dir = Path("uploads")
+uploads_dir.mkdir(exist_ok=True)
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # Root and health endpoints
 @app.get("/", tags=["root"])
@@ -744,4 +751,36 @@ async def generate_carousel(
         raise HTTPException(
             status_code=500, 
             detail=f"Failed to generate carousel: {str(e)}"
+        )
+
+
+# ===============================
+# BACKGROUND GENERATION ENDPOINT
+# ===============================
+
+@app.post("/api/generate/background", response_model=BackgroundGenerationResponse, tags=["generation"])
+async def generate_background(request: BackgroundGenerationRequest):
+    """Generate a background image for a carousel card using AI"""
+    
+    try:
+        # Generate background image using Gemini service
+        image_path = gemini_service.generate_background_image(request.text_content)
+        
+        from datetime import datetime
+        
+        # Create the full URL for the image
+        image_url = f"http://localhost:8000/uploads/{os.path.basename(image_path)}"
+        
+        # Create response
+        response = BackgroundGenerationResponse(
+            image_url=image_url,
+            timestamp=datetime.utcnow()
+        )
+        
+        return response
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Failed to generate background: {str(e)}"
         )
