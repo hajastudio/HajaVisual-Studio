@@ -1,31 +1,42 @@
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+from pathlib import Path
 
 app = FastAPI()
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"]
-)
 
 @app.get("/api/health")
 def health():
     return {"status": "healthy"}
 
-# Mount from the updated dist directory
-app.mount("/assets", StaticFiles(directory="dist/assets"), name="assets")
+# SERVE ASSETS FIRST - before any catch-all
+@app.get("/assets/{filename}")
+def serve_assets(filename: str):
+    file_path = Path(f"dist/assets/{filename}")
+    
+    if not file_path.exists():
+        return Response("File not found", status_code=404)
+    
+    with open(file_path, 'r', encoding='utf-8') as f:
+        content = f.read()
+    
+    if filename.endswith('.js'):
+        return Response(content=content, media_type="application/javascript")
+    elif filename.endswith('.css'):
+        return Response(content=content, media_type="text/css")
+    
+    return Response(content=content)
 
 @app.get("/")
 def root():
-    return FileResponse("dist/index.html")
+    with open("dist/index.html", 'r') as f:
+        return Response(content=f.read(), media_type="text/html")
 
+# Catch-all LAST - and exclude assets specifically  
 @app.get("/{path:path}")
 def spa(path: str):
-    if path.startswith("api"):
-        return {"error": "Not found"}
-    return FileResponse("dist/index.html")
+    # NEVER catch assets or api
+    if path.startswith(("api", "assets")):
+        return Response("Not found", status_code=404)
+    
+    with open("dist/index.html", 'r') as f:
+        return Response(content=f.read(), media_type="text/html")
