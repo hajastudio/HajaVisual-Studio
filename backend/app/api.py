@@ -85,7 +85,7 @@ async def setup_static_files():
     if frontend_dist:
         _frontend_dist_path = frontend_dist  # Store globally for SPA serving
         
-        if frontend_assets.exists():
+        if frontend_assets and frontend_assets.exists():
             # Mount to /assets (not /static) to match HTML references
             app.mount("/assets", StaticFiles(directory=str(frontend_assets)), name="assets")
             print(f"✅ Frontend assets mounted to /assets from: {frontend_assets}")
